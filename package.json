@@ -10,13 +10,17 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --dir tests/unit",
+    "test:ai": "node --env-file=.env.development node_modules/vitest/vitest.mjs run --dir tests/integration",
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-que-me-pongo \"vitest run --dir tests/rules\"",
     "emulators": "firebase emulators:start --only auth,firestore,storage --project demo-que-me-pongo",
     "fashn:test": "node --env-file=.env.development scripts/fashn-tryon-test.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "browser-image-compression": "^2.0.2",
     "fashn": "^0.15.0",
     "firebase": "^13.4.0",
+    "jose": "^6.2.19",
     "lucide-react": "^1.85.0",
     "next": "16.4.6",
     "react": "19.3.0",
