@@ -34,6 +34,8 @@ type Props = {
   onTray: (outfit: SuggestedOutfit) => void;
   onRegenerate: () => void;
   loading: boolean;
+  /** Foto de cuerpo completo con la que se probaría (la de la formalidad o la más parecida); null si no hay. */
+  tryOnPhoto: { formality: Formality; exact: boolean } | null;
 };
 
 function OutfitPiece({
@@ -102,6 +104,7 @@ export function OutfitResults({
   onTray,
   onRegenerate,
   loading,
+  tryOnPhoto,
 }: Props) {
   const index = Math.min(active, response.outfits.length - 1);
   const outfit = response.outfits[index];
@@ -204,6 +207,27 @@ export function OutfitResults({
               Ver en mis outfits
             </Link>
           )}
+          <p className="text-xs text-muted">
+            {!tryOnPhoto ? (
+              <>
+                Para probártelo con IA,{" "}
+                <Link href="/perfil#foto" className="font-semibold text-ink underline">
+                  sube tus fotos de cuerpo completo
+                </Link>{" "}
+                en tu perfil.
+              </>
+            ) : tryOnPhoto.exact ? (
+              `Muy pronto podrás probártelo con IA usando tu foto ${FORMALITY_LABELS[tryOnPhoto.formality]}.`
+            ) : (
+              <>
+                No tienes foto {FORMALITY_LABELS[request.formality]}: se usará tu foto {FORMALITY_LABELS[tryOnPhoto.formality]}.{" "}
+                <Link href="/perfil#foto" className="font-semibold text-ink underline">
+                  Súbela en tu perfil
+                </Link>
+                .
+              </>
+            )}
+          </p>
         </div>
       </article>
 

@@ -12,10 +12,10 @@ import {
   type CollectionReference,
   type DocumentReference,
 } from "firebase/firestore";
-import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import type { PreparedImage } from "@/lib/client/image";
-import { getDb, getFirebaseStorage } from "@/lib/firebase/client";
+import { getDb } from "@/lib/firebase/client";
 import { GARMENT_TYPES } from "@/lib/schemas/enums";
+import { deletePaths, newFileId, uploadJpeg } from "./storage";
 import { MAX_GARMENT_PHOTOS, type Garment, type GarmentFields, type GarmentPhoto, type PhotoView } from "@/lib/schemas/garment";
 
 export function garmentsCol(uid: string): CollectionReference {
@@ -26,39 +26,18 @@ function garmentRef(uid: string, id: string): DocumentReference {
   return doc(garmentsCol(uid), id);
 }
 
-/** Las fotos no cambian en la misma ruta: el navegador puede guardarlas en caché un año. */
-const IMAGE_METADATA = { contentType: "image/jpeg", cacheControl: "private, max-age=31536000, immutable" };
-
 /** Al guardar la galería se quitan los campos del formato anterior (una sola foto). */
 const LEGACY_PHOTO_FIELDS = { image: deleteField(), photoView: deleteField() };
 
 export type NewPhoto = { image: PreparedImage; view: PhotoView };
 
-function newPhotoId(): string {
-  return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-}
-
-async function uploadJpeg(path: string, blob: Blob): Promise<string> {
-  const objectRef = ref(getFirebaseStorage(), path);
-  await uploadBytes(objectRef, blob, IMAGE_METADATA);
-  return getDownloadURL(objectRef);
-}
-
-async function deleteIfExists(path: string): Promise<void> {
-  try {
-    await deleteObject(ref(getFirebaseStorage(), path));
-  } catch (error) {
-    if (!(error instanceof FirebaseError && error.code === "storage/object-not-found")) throw error;
-  }
-}
-
 async function deletePhotoFiles(photos: ReadonlyArray<Pick<GarmentPhoto, "path" | "thumbPath">>): Promise<void> {
-  await Promise.allSettled(photos.flatMap((photo) => [deleteIfExists(photo.path), deleteIfExists(photo.thumbPath)]));
+  await deletePaths(photos.flatMap((photo) => [photo.path, photo.thumbPath]));
 }
 
 /** Sube una foto (principal + miniatura). Si falla a medias, borra lo que alcanzó a subir. */
 async function uploadPhoto(uid: string, garmentId: string, photo: NewPhoto): Promise<GarmentPhoto> {
-  const id = newPhotoId();
+  const id = newFileId("p");
   const base = `users/${uid}/garments/${garmentId}/${id}`;
   const paths = { path: `${base}.jpg`, thumbPath: `${base}-thumb.jpg` };
   try {

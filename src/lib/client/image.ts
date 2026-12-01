@@ -49,7 +49,18 @@ export function base64ToDataUrl(base64: string): string {
   return `data:image/jpeg;base64,${base64}`;
 }
 
-export async function prepareGarmentImage(file: File): Promise<PreparedImage> {
+/** Foto de cuerpo completo para el probador: más resolución que una prenda (FASHN genera hasta 2k). */
+export const BODY_MAX_SIDE = 1536;
+
+export function prepareGarmentImage(file: File): Promise<PreparedImage> {
+  return prepareImage(file, { maxSide: MAIN_MAX_SIDE, maxSizeMB: 0.9 });
+}
+
+export function prepareBodyPhoto(file: File): Promise<PreparedImage> {
+  return prepareImage(file, { maxSide: BODY_MAX_SIDE, maxSizeMB: 1.5 });
+}
+
+async function prepareImage(file: File, options: { maxSide: number; maxSizeMB: number }): Promise<PreparedImage> {
   if (!file.type.startsWith("image/") && !/\.(heic|heif)$/i.test(file.name)) {
     throw new ImagePrepError("Ese archivo no es una imagen.");
   }
@@ -59,8 +70,8 @@ export async function prepareGarmentImage(file: File): Promise<PreparedImage> {
   const { default: imageCompression } = await import("browser-image-compression");
   try {
     const main = await imageCompression(file, {
-      maxWidthOrHeight: MAIN_MAX_SIDE,
-      maxSizeMB: 0.9,
+      maxWidthOrHeight: options.maxSide,
+      maxSizeMB: options.maxSizeMB,
       initialQuality: 0.85,
       fileType: "image/jpeg",
       useWebWorker: true,

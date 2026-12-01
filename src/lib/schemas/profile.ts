@@ -5,10 +5,12 @@ import {
   CLOTHING_LINES,
   COLOR_FAMILIES,
   FIT_PREFERENCES,
+  FORMALITIES,
   LETTER_SIZES,
   SKIN_TONES,
   STYLES,
   UNDERTONES,
+  type Formality,
 } from "./enums";
 
 export const MIN_BIRTH_YEAR = 1930;
@@ -66,13 +68,35 @@ export const tasteSchema = z.object({
   notes: z.string().trim().max(500).optional(),
 });
 
+/** Foto de cuerpo completo para el probador (JPEG de 1536 px y miniatura en Storage). */
+export const bodyPhotoSchema = z.object({
+  path: z.string(),
+  url: z.string(),
+  thumbPath: z.string().optional(),
+  thumbUrl: z.string().optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+});
+export type BodyPhoto = z.infer<typeof bodyPhotoSchema>;
+
+/** Una foto por formalidad: el probador viste a la persona con la foto que va con el outfit. */
+export const bodyPhotosSchema = z.object({
+  formal: bodyPhotoSchema.optional().catch(undefined),
+  semi_formal: bodyPhotoSchema.optional().catch(undefined),
+  semi_casual: bodyPhotoSchema.optional().catch(undefined),
+  casual: bodyPhotoSchema.optional().catch(undefined),
+});
+export type BodyPhotos = Partial<Record<Formality, BodyPhoto>>;
+
 export const profileSchema = basicsSchema
   .extend(bodySchema.shape)
   .extend(coloringSchema.shape)
   .extend(sizesSchema.shape)
   .extend(tasteSchema.shape)
   .extend({
-    bodyPhoto: z.object({ path: z.string(), url: z.string() }).optional(),
+    bodyPhotos: bodyPhotosSchema.optional(),
+    /** Formato anterior (una sola foto): se lee como la foto Casual. */
+    bodyPhoto: bodyPhotoSchema.optional(),
     onboardingCompleted: z.boolean(),
   });
 
@@ -114,6 +138,34 @@ export function parseProfileDraft(data: unknown): ProfileDraft {
     if (parsed.success) draft[key] = parsed.data;
   }
   return draft as ProfileDraft;
+}
+
+/** Fotos de cuerpo completo por formalidad (la foto única del formato anterior cuenta como Casual). */
+export function getBodyPhotos(profile: Pick<ProfileDraft, "bodyPhotos" | "bodyPhoto">): BodyPhotos {
+  const photos: BodyPhotos = {};
+  if (profile.bodyPhoto) photos.casual = profile.bodyPhoto;
+  for (const formality of FORMALITIES) {
+    const photo = profile.bodyPhotos?.[formality];
+    if (photo) photos[formality] = photo;
+  }
+  return photos;
+}
+
+/** Orden de parecido: si falta la foto de una formalidad, se usa la vecina. */
+const NEAREST_FORMALITY: Readonly<Record<Formality, ReadonlyArray<Formality>>> = {
+  formal: ["formal", "semi_formal", "semi_casual", "casual"],
+  semi_formal: ["semi_formal", "formal", "semi_casual", "casual"],
+  semi_casual: ["semi_casual", "casual", "semi_formal", "formal"],
+  casual: ["casual", "semi_casual", "semi_formal", "formal"],
+};
+
+/** La foto con la que el probador viste un outfit de cierta formalidad (o la más parecida). */
+export function bodyPhotoFor(photos: BodyPhotos, formality: Formality): { formality: Formality; photo: BodyPhoto; exact: boolean } | null {
+  for (const candidate of NEAREST_FORMALITY[formality]) {
+    const photo = photos[candidate];
+    if (photo) return { formality: candidate, photo, exact: candidate === formality };
+  }
+  return null;
 }
 
 /** Primer paso que falta, para retomar el onboarding donde se quedó. */

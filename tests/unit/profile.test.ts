@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   basicsSchema,
+  bodyPhotoFor,
   computeAge,
   firstIncompleteStep,
+  getBodyPhotos,
   isProfileComplete,
   parseProfileDraft,
   type Profile,
@@ -62,6 +64,33 @@ describe("schemas del perfil", () => {
       styles: ["casual"],
     });
     expect(draft).toEqual({ displayName: "Jose", styles: ["casual"] });
+  });
+
+  it("parseProfileDraft conserva la foto de cuerpo completo con su miniatura", () => {
+    const bodyPhoto = { path: "users/u/body/b1.jpg", url: "https://x/b1", thumbPath: "users/u/body/b1-thumb.jpg", thumbUrl: "https://x/t", width: 1152, height: 1536 };
+    expect(parseProfileDraft({ bodyPhoto }).bodyPhoto).toEqual(bodyPhoto);
+    // Formato anterior (sin miniatura) también vale.
+    expect(parseProfileDraft({ bodyPhoto: { path: "a", url: "b" } }).bodyPhoto).toEqual({ path: "a", url: "b" });
+    expect(parseProfileDraft({ bodyPhoto: { url: "sin ruta" } }).bodyPhoto).toBeUndefined();
+  });
+
+  it("una foto por formalidad; la foto única anterior cuenta como Casual", () => {
+    const formal = { path: "f", url: "uf" };
+    const casual = { path: "c", url: "uc" };
+    const legacy = { path: "l", url: "ul" };
+    const draft = parseProfileDraft({ bodyPhotos: { formal, casual, semi_formal: { url: "sin ruta" } } });
+    expect(getBodyPhotos(draft)).toEqual({ formal, casual });
+    // La foto anterior llena Casual solo si no hay una Casual nueva.
+    expect(getBodyPhotos({ bodyPhoto: legacy })).toEqual({ casual: legacy });
+    expect(getBodyPhotos({ bodyPhoto: legacy, bodyPhotos: { casual } })).toEqual({ casual });
+  });
+
+  it("el probador usa la foto de la formalidad o la más parecida", () => {
+    const photos = { semi_formal: { path: "sf", url: "1" }, casual: { path: "c", url: "2" } };
+    expect(bodyPhotoFor(photos, "semi_formal")).toMatchObject({ formality: "semi_formal", exact: true });
+    expect(bodyPhotoFor(photos, "formal")).toMatchObject({ formality: "semi_formal", exact: false });
+    expect(bodyPhotoFor(photos, "semi_casual")).toMatchObject({ formality: "casual", exact: false });
+    expect(bodyPhotoFor({}, "casual")).toBeNull();
   });
 
   it("parseProfileDraft tolera documentos vacíos", () => {

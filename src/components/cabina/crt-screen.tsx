@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { MAX_COMBINATIONS } from "@/lib/cabina/catalog";
 import { BODY_SHAPE_INFO, BUILD_LABELS, SKIN_TONE_INFO } from "@/lib/schemas/enums";
-import type { ProfileDraft } from "@/lib/schemas/profile";
+import { getBodyPhotos, type ProfileDraft } from "@/lib/schemas/profile";
 import { BodySilhouette } from "./body-silhouette";
 
 export type CrtPhase = "idle" | "loading" | "done" | "error";
@@ -45,6 +45,7 @@ function Readout({ label, value }: { label: string; value: string | undefined })
 
 /** Pantalla verde de la cabina: silueta escaneada, lecturas del perfil y estado. */
 export function CrtScreen({ profile, phase, status, combinations }: Props) {
+  const photoCount = Object.values(getBodyPhotos(profile)).filter(Boolean).length;
   return (
     <div className="crt p-2.5 sm:p-3">
       <div className="crt-glass flex flex-col gap-3 p-4 font-mono text-[11px] sm:text-xs">
@@ -65,6 +66,7 @@ export function CrtScreen({ profile, phase, status, combinations }: Props) {
             <Readout label="Cuerpo" value={profile.bodyShape ? BODY_SHAPE_INFO[profile.bodyShape].label : undefined} />
             <Readout label="Talla" value={profile.sizes?.top} />
             <Readout label="Piel" value={profile.skinTone ? SKIN_TONE_INFO[profile.skinTone].label : undefined} />
+            <Readout label="Fotos" value={photoCount ? `${photoCount} de 4` : "Faltan"} />
           </dl>
         </div>
 

@@ -18,6 +18,7 @@ import type { OutfitsResponse } from "@/lib/schemas/api";
 import { FORMALITY_LABELS, OCCASION_LABELS, SEASON_LABELS, type Formality, type Occasion, type Season } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
 import { MAX_ACCESSORIES, outfitGarmentIds, outfitSignature, type SuggestedOutfit } from "@/lib/schemas/outfit";
+import { bodyPhotoFor, getBodyPhotos } from "@/lib/schemas/profile";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
 import { ControlPanel } from "./control-panel";
 import { CrtScreen, type CrtPhase } from "./crt-screen";
@@ -270,6 +271,7 @@ export function CabinaView() {
           onTray={toTray}
           onRegenerate={() => void generate(true)}
           loading={loading}
+          tryOnPhoto={bodyPhotoFor(getBodyPhotos(profile), result.request.formality)}
         />
       )}
     </div>
