@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "nextjs-que-me-pongo-dev",
+    "dev": "nextjs-que-me-pongo-dev",
+    "prod": "nextjs-que-me-pongo-prod"
+  }
+}

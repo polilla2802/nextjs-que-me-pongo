@@ -4,16 +4,24 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:emulators": "NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-que-me-pongo NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=demo-que-me-pongo.appspot.com FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --dir tests/unit",
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-que-me-pongo \"vitest run --dir tests/rules\"",
+    "emulators": "firebase emulators:start --only auth,firestore,storage --project demo-que-me-pongo",
     "fashn:test": "node --env-file=.env.development scripts/fashn-tryon-test.mjs"
   },
   "dependencies": {
     "fashn": "^0.15.0",
+    "firebase": "^13.4.0",
+    "lucide-react": "^1.85.0",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -22,7 +30,9 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "firebase-tools": "^15.37.0",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }
