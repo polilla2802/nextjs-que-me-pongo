@@ -14,6 +14,7 @@ import { deleteOutfit, setOutfitWorn, useSavedOutfits } from "@/lib/data/outfits
 import { describeDaysAgo, formatShortDate, localDateKey } from "@/lib/dates";
 import { useCurrentUser } from "@/lib/firebase/auth-context";
 import { pluralize } from "@/lib/format";
+import { FORMALITY_LABELS, OCCASION_LABELS, SEASON_LABELS } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
 import { outfitGarmentIds, type SavedOutfit } from "@/lib/schemas/outfit";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
@@ -68,7 +69,7 @@ export function OutfitsView() {
           Outfits
           {outfits.outfits.length > 0 && <span className="ml-2 align-middle text-sm font-semibold text-muted">({outfits.outfits.length})</span>}
         </h1>
-        <p className="mt-1 text-sm text-muted">Tus combinaciones guardadas. Arma nuevas con la charola del outfit.</p>
+        <p className="mt-1 text-sm text-muted">Tus combinaciones guardadas, de La Cabina o armadas con la charola.</p>
       </div>
 
       {error && (
@@ -87,8 +88,8 @@ export function OutfitsView() {
             </Link>
           }
         >
-          Agrega prendas a la charola con el botón + de cada tarjeta y guárdalas como outfit. Pronto La Cabina también te
-          armará outfits según la ocasión.
+          Pide uno en La Cabina según la ocasión, o junta prendas en la charola con el botón + de cada tarjeta y
+          guárdalas como outfit.
         </EmptyState>
       ) : (
         <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
@@ -160,8 +161,23 @@ function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, onLoa
       </div>
 
       <div>
+        {outfit.source === "cabina" && (
+          <p className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide">
+            <span className="bg-accent px-1.5 py-0.5 text-paper">La Cabina</span>
+            <span className="text-muted">
+              {[
+                outfit.formality && FORMALITY_LABELS[outfit.formality],
+                outfit.season && SEASON_LABELS[outfit.season],
+                outfit.occasion && OCCASION_LABELS[outfit.occasion],
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </p>
+        )}
         <h2 className="font-semibold">{outfit.title}</h2>
-        <p className="text-xs text-muted">
+        {outfit.explanation && <p className="mt-1 line-clamp-3 text-sm text-ink/75">{outfit.explanation}</p>}
+        <p className="mt-1 text-xs text-muted">
           {pluralize(ids.length, "prenda", "prendas")}
           {missing > 0 && ` (${missing} eliminada${missing === 1 ? "" : "s"})`}
           {created && ` · guardado el ${formatShortDate(created)}`}

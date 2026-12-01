@@ -8,29 +8,50 @@ import {
   doc,
   onSnapshot,
   serverTimestamp,
-  setDoc,
   writeBatch,
   type CollectionReference,
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { getDb } from "@/lib/firebase/client";
-import { outfitGarmentIds, parseSavedOutfit, type OutfitItems, type SavedOutfit } from "@/lib/schemas/outfit";
+import {
+  outfitGarmentIds,
+  parseSavedOutfit,
+  type CabinaDetails,
+  type OutfitItems,
+  type SavedOutfit,
+} from "@/lib/schemas/outfit";
 
 function outfitsCol(uid: string): CollectionReference {
   return collection(getDb(), "users", uid, "outfits");
 }
 
-export async function saveOutfit(uid: string, input: { title: string; items: OutfitItems }): Promise<string> {
+/**
+ * Guarda un outfit. Los de La Cabina llevan además para qué se pidieron y por qué funcionan.
+ * Con `wornToday` se guarda ya marcado como usado ese día (y se marcan sus prendas).
+ */
+export async function saveOutfit(
+  uid: string,
+  input: { title: string; items: OutfitItems; cabina?: CabinaDetails; wornToday?: string },
+): Promise<string> {
+  const db = getDb();
   const newRef = doc(outfitsCol(uid));
-  await setDoc(newRef, {
+  const batch = writeBatch(db);
+  batch.set(newRef, {
     title: input.title,
     items: input.items,
-    source: "manual",
+    source: input.cabina ? "cabina" : "manual",
+    ...(input.cabina ?? {}),
     favorite: false,
-    wornDates: [],
+    wornDates: input.wornToday ? [input.wornToday] : [],
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  if (input.wornToday) {
+    for (const id of outfitGarmentIds(input.items)) {
+      batch.update(doc(db, "users", uid, "garments", id), { wornDates: arrayUnion(input.wornToday), updatedAt: serverTimestamp() });
+    }
+  }
+  await batch.commit();
   return newRef.id;
 }
 
@@ -44,7 +65,7 @@ export async function deleteOutfit(uid: string, id: string): Promise<void> {
  */
 export async function setOutfitWorn(
   uid: string,
-  outfit: SavedOutfit,
+  outfit: Pick<SavedOutfit, "id" | "items">,
   day: string,
   worn: boolean,
   existingGarmentIds: ReadonlySet<string>,

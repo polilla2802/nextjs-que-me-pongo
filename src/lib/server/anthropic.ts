@@ -55,7 +55,7 @@ function toApiError(error: unknown): ApiError {
   }
   if (error instanceof Anthropic.BadRequestError) {
     console.error("[claude] solicitud rechazada", error.message);
-    return new ApiError(502, "AI_BAD_OUTPUT", "La IA no pudo procesar la solicitud. Prueba con otra foto.");
+    return new ApiError(502, "AI_BAD_OUTPUT", "La IA no pudo procesar la solicitud. Intenta de nuevo.");
   }
   if (error instanceof Anthropic.APIError) {
     // 5xx, 529 (sobrecarga) y errores de conexión.
@@ -76,29 +76,35 @@ function toApiError(error: unknown): ApiError {
 export async function parseWithClaude<T extends z.ZodType>(options: {
   model: string;
   system: string;
+  /** Contenido del usuario; un bloque de texto con `cache_control` cachea todo lo anterior a él. */
   content: BetaContentBlockParam[];
   schema: T;
   effort: "low" | "medium" | "high";
   maxTokens?: number;
+  /** Tiempo máximo por intento (ms); por defecto el del cliente (50 s). */
+  timeoutMs?: number;
 }): Promise<{ data: z.infer<T>; usage: ClaudeUsage }> {
   let message;
   try {
-    message = await getClient().beta.messages.parse({
-      model: options.model,
-      max_tokens: options.maxTokens ?? 16_000,
-      ...(supportsServerFallback(options.model)
-        ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
-        : {}),
-      system: [{ type: "text", text: options.system, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: options.content }],
-      output_config: { effort: options.effort, format: zodOutputFormat(options.schema) },
-    });
+    message = await getClient().beta.messages.parse(
+      {
+        model: options.model,
+        max_tokens: options.maxTokens ?? 16_000,
+        ...(supportsServerFallback(options.model)
+          ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+          : {}),
+        system: [{ type: "text", text: options.system, cache_control: { type: "ephemeral" } }],
+        messages: [{ role: "user", content: options.content }],
+        output_config: { effort: options.effort, format: zodOutputFormat(options.schema) },
+      },
+      options.timeoutMs ? { timeout: options.timeoutMs } : undefined,
+    );
   } catch (error) {
     throw toApiError(error);
   }
 
   if (message.stop_reason === "refusal") {
-    throw new ApiError(422, "AI_REFUSED", "La IA no pudo procesar esto. Prueba con otra foto.");
+    throw new ApiError(422, "AI_REFUSED", "La IA no quiso procesar esto. Intenta con otra foto o petición.");
   }
   if (message.stop_reason === "max_tokens" || message.parsed_output == null) {
     throw new ApiError(502, "AI_BAD_OUTPUT", "La respuesta de la IA llegó incompleta. Intenta de nuevo.");

@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { DATE_KEY_PATTERN, formatDayMonth } from "@/lib/dates";
-import type { GarmentCategory } from "./enums";
+import {
+  FORMALITIES,
+  GARMENT_CATEGORIES,
+  OCCASIONS,
+  SEASONS,
+  type Formality,
+  type GarmentCategory,
+  type Occasion,
+  type Season,
+} from "./enums";
 import { timestampToDate } from "./garment";
 
 /** Lugares del outfit, en el orden en que se muestran (de la cabeza a los pies). */
@@ -61,6 +70,16 @@ export function outfitGarmentIds(items: OutfitItems): string[] {
   return [...ids, ...items.accessories];
 }
 
+/** Prendas con su lugar, de la cabeza a los pies y los accesorios al final. */
+export function outfitPieces(items: OutfitItems): Array<{ slot: OutfitSlot | "accessory"; id: string }> {
+  const pieces: Array<{ slot: OutfitSlot | "accessory"; id: string }> = [];
+  for (const slot of OUTFIT_SLOTS) {
+    const id = items[slot];
+    if (id) pieces.push({ slot, id });
+  }
+  return [...pieces, ...items.accessories.map((id) => ({ slot: "accessory" as const, id }))];
+}
+
 export function outfitContains(items: OutfitItems, id: string): boolean {
   return outfitGarmentIds(items).includes(id);
 }
@@ -96,7 +115,16 @@ export function parseOutfitItems(data: unknown): OutfitItems {
 export const OUTFIT_SOURCES = ["manual", "cabina"] as const;
 export type OutfitSource = (typeof OUTFIT_SOURCES)[number];
 
-export type SavedOutfit = {
+/** Lo que La Cabina guarda junto con el outfit (para qué se pidió y por qué funciona). */
+export type CabinaDetails = {
+  formality: Formality | null;
+  season: Season | null;
+  occasion: Occasion | null;
+  explanation: string;
+  tips: string[];
+};
+
+export type SavedOutfit = CabinaDetails & {
   id: string;
   title: string;
   items: OutfitItems;
@@ -119,6 +147,14 @@ const savedOutfitSchema = z.object({
       [...new Set(list.filter((day): day is string => typeof day === "string" && DATE_KEY_PATTERN.test(day)))].sort(),
     ),
   createdAt: timestampToDate,
+  formality: z.enum(FORMALITIES).nullable().catch(null),
+  season: z.enum(SEASONS).nullable().catch(null),
+  occasion: z.enum(OCCASIONS).nullable().catch(null),
+  explanation: z.string().catch(""),
+  tips: z
+    .array(z.unknown())
+    .catch([])
+    .transform((list) => list.filter((tip): tip is string => typeof tip === "string").slice(0, 3)),
 });
 
 export function parseSavedOutfit(id: string, data: unknown): SavedOutfit | null {
@@ -130,4 +166,50 @@ export const outfitTitleSchema = z.string().trim().max(60, "Máximo 60 caractere
 
 export function defaultOutfitTitle(today: string): string {
   return today ? `Outfit del ${formatDayMonth(today)}` : "Mi outfit";
+}
+
+// ── La Cabina: outfits sugeridos por la IA ──────────────────────────────────
+
+/**
+ * Lo que Claude devuelve al armar outfits (salida estructurada).
+ * Las prendas van por su id corto del catálogo ("p12"); el servidor valida y traduce.
+ * Sin límites numéricos en el esquema: el servidor recorta después.
+ */
+export const aiOutfitsSchema = z.object({
+  outfits: z
+    .array(
+      z.object({
+        title: z.string().describe("Nombre corto y con gracia, en español de México (máximo 5 palabras)"),
+        headwear: z.string().nullable().describe("id de la gorra o sombrero, o null"),
+        outerwear: z.string().nullable().describe("id de la chamarra, saco o abrigo, o null"),
+        top: z.string().nullable().describe("id de la prenda de arriba, o null si va una pieza"),
+        onepiece: z.string().nullable().describe("id del vestido u overol, o null"),
+        bottom: z.string().nullable().describe("id de la prenda de abajo, o null si va una pieza"),
+        footwear: z.string().nullable().describe("id del calzado, o null si no hay"),
+        accessories: z.array(z.string()).describe("ids de accesorios, de 0 a 3"),
+        explanation: z.string().describe("2 o 3 frases: por qué funciona para la ocasión, el cuerpo y los colores de la persona"),
+        tips: z.array(z.string()).describe("De 1 a 3 consejos cortos y prácticos para llevarlo"),
+      }),
+    )
+    .describe("De 1 a 3 outfits distintos entre sí"),
+  missingPieces: z
+    .array(
+      z.object({
+        category: z.enum(GARMENT_CATEGORIES),
+        description: z.string().describe("Qué prenda conviene comprar, en pocas palabras (p. ej. 'Zapatos de vestir cafés')"),
+      }),
+    )
+    .describe("Hasta 3 prendas que le faltan al clóset para esta ocasión; vacío si no falta nada"),
+  note: z.string().nullable().describe("Aviso breve para la persona si algo no se pudo cumplir; null si no hace falta"),
+});
+export type AiOutfits = z.infer<typeof aiOutfitsSchema>;
+
+export type MissingPiece = { category: GarmentCategory; description: string };
+
+/** Un outfit ya validado, listo para mostrar en La Cabina. */
+export type SuggestedOutfit = { title: string; items: OutfitItems; explanation: string; tips: string[] };
+
+/** Firma para comparar outfits sin importar el orden de las prendas. */
+export function outfitSignature(items: OutfitItems): string {
+  return [...outfitGarmentIds(items)].sort().join(",");
 }

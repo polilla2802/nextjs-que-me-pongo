@@ -1,5 +1,5 @@
 import { getFirebaseAuth } from "@/lib/firebase/client";
-import type { ApiErrorBody, ApiErrorCode, GarmentAnalysisResponse } from "@/lib/schemas/api";
+import type { ApiErrorBody, ApiErrorCode, GarmentAnalysisResponse, OutfitsRequest, OutfitsResponse } from "@/lib/schemas/api";
 import type { PreparedImage } from "./image";
 
 export class AiRequestError extends Error {
@@ -67,6 +67,11 @@ export function analyzeGarmentPhoto(image: PreparedImage, signal?: AbortSignal):
     { imageBase64: image.base64, mediaType: "image/jpeg" },
     { signal },
   );
+}
+
+/** La Cabina: pide hasta 3 outfits (Claude Sonnet con las fichas de texto de las prendas). */
+export function requestOutfits(body: OutfitsRequest, signal?: AbortSignal): Promise<OutfitsResponse> {
+  return postAi<OutfitsResponse>("/api/ai/outfits", body, { signal });
 }
 
 export function describeAiError(error: unknown): string {

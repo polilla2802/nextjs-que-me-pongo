@@ -1,5 +1,21 @@
 import { z } from "zod";
-import type { GarmentTags } from "./garment";
+import { DATE_KEY_PATTERN } from "@/lib/dates";
+import {
+  BODY_SHAPES,
+  BUILDS,
+  CLOTHING_LINES,
+  COLOR_FAMILIES,
+  FIT_PREFERENCES,
+  FORMALITIES,
+  GARMENT_TYPE_KEYS,
+  OCCASIONS,
+  SEASONS,
+  SKIN_TONES,
+  STYLES,
+  UNDERTONES,
+} from "./enums";
+import { GARMENT_FITS, PATTERNS, PRINT_PLACEMENTS, type GarmentTags } from "./garment";
+import type { MissingPiece, SuggestedOutfit } from "./outfit";
 
 /** Contratos de los endpoints /api/ai/*, compartidos entre cliente y servidor. */
 
@@ -18,6 +34,80 @@ export const garmentAnalysisRequestSchema = z.object({
 export type GarmentAnalysisRequest = z.infer<typeof garmentAnalysisRequestSchema>;
 /** `model` es el modelo que respondió (se guarda en la prenda). */
 export type GarmentAnalysisResponse = { tags: GarmentTags; model: string };
+
+// ── La Cabina ───────────────────────────────────────────────────────────────
+
+/** Lo que la IA necesita saber de la persona (sin nombre ni foto). */
+export const aiProfileSchema = z.object({
+  clothingLine: z.enum(CLOTHING_LINES).optional(),
+  age: z.number().int().min(10).max(110).optional(),
+  heightCm: z.number().min(100).max(250).optional(),
+  weightKg: z.number().min(25).max(300).optional(),
+  build: z.enum(BUILDS).optional(),
+  bodyShape: z.enum(BODY_SHAPES).optional(),
+  skinTone: z.enum(SKIN_TONES).optional(),
+  undertone: z.enum(UNDERTONES).optional(),
+  fitPreference: z.enum(FIT_PREFERENCES).optional(),
+  styles: z.array(z.enum(STYLES)).max(STYLES.length),
+  favoriteColors: z.array(z.enum(COLOR_FAMILIES)).max(COLOR_FAMILIES.length),
+  avoidColors: z.array(z.enum(COLOR_FAMILIES)).max(COLOR_FAMILIES.length),
+  notes: z.string().max(500).optional(),
+});
+export type AiProfile = z.infer<typeof aiProfileSchema>;
+
+/** Ficha de texto de una prenda para la IA (sin fotos: La Cabina no gasta en imágenes). */
+export const aiCatalogItemSchema = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().max(80),
+  type: z.enum(GARMENT_TYPE_KEYS),
+  formality: z.enum(FORMALITIES),
+  seasons: z.array(z.enum(SEASONS)).max(SEASONS.length),
+  colors: z.array(z.string().max(30)).max(4),
+  colorFamilies: z.array(z.enum(COLOR_FAMILIES)).max(3),
+  pattern: z.enum(PATTERNS),
+  printPlacement: z.enum(PRINT_PLACEMENTS),
+  fit: z.enum(GARMENT_FITS).nullable(),
+  material: z.string().max(40).nullable(),
+  occasions: z.array(z.enum(OCCASIONS)).max(OCCASIONS.length),
+  styles: z.array(z.enum(STYLES)).max(3),
+  description: z.string().max(300),
+  favorite: z.boolean(),
+  timesWorn: z.number().int().min(0),
+  lastWorn: z.string().regex(DATE_KEY_PATTERN).nullable(),
+});
+export type AiCatalogItem = z.infer<typeof aiCatalogItemSchema>;
+
+export const MAX_CATALOG_SIZE = 400;
+
+export const outfitsRequestSchema = z.object({
+  formality: z.enum(FORMALITIES, { error: "Elige la formalidad" }),
+  season: z.enum(SEASONS).nullable(),
+  occasion: z.enum(OCCASIONS).nullable(),
+  notes: z.string().trim().max(300, "Las notas son demasiado largas"),
+  /** Fecha local de la persona (AAAA-MM-DD), para saber qué no ha usado últimamente. */
+  today: z.string().regex(DATE_KEY_PATTERN),
+  /** Prendas con candado: deben ir en todos los outfits. */
+  lockedIds: z.array(z.string().max(64)).max(8),
+  /** Prendas que no se deben usar. */
+  avoidIds: z.array(z.string().max(64)).max(200),
+  /** Outfits que ya vio (ids de prendas), para no repetirlos al volver a generar. */
+  previous: z.array(z.array(z.string().max(64)).max(12)).max(12),
+  profile: aiProfileSchema,
+  catalog: z
+    .array(aiCatalogItemSchema)
+    .min(1, "Tu clóset está vacío")
+    .max(MAX_CATALOG_SIZE, `La cabina trabaja con hasta ${MAX_CATALOG_SIZE} prendas`),
+});
+export type OutfitsRequest = z.infer<typeof outfitsRequestSchema>;
+
+export type OutfitsResponse = {
+  outfits: SuggestedOutfit[];
+  missingPieces: MissingPiece[];
+  note: string | null;
+  model: string;
+  /** Costo aproximado de esta generación en dólares. */
+  estimatedUSD: number | null;
+};
 
 export const API_ERROR_CODES = [
   "UNAUTHENTICATED",
