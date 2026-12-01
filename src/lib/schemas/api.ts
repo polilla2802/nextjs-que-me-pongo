@@ -16,7 +16,8 @@ export const garmentAnalysisRequestSchema = z.object({
   mediaType: z.enum(IMAGE_MEDIA_TYPES),
 });
 export type GarmentAnalysisRequest = z.infer<typeof garmentAnalysisRequestSchema>;
-export type GarmentAnalysisResponse = { tags: GarmentTags };
+/** `model` es el modelo que respondió (se guarda en la prenda). */
+export type GarmentAnalysisResponse = { tags: GarmentTags; model: string };
 
 export const API_ERROR_CODES = [
   "UNAUTHENTICATED",

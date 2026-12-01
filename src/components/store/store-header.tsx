@@ -1,10 +1,9 @@
-import { Heart, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Wordmark } from "@/components/brand/wordmark";
 import { CategoryNav, CategoryNavFallback } from "./category-nav";
+import { HeaderActions } from "./header-actions";
 import { HeaderSearch, HeaderSearchFallback } from "./header-search";
-import { UserMenu } from "./user-menu";
 
 /** Header estilo tienda: logo, búsqueda, iconos y barra de categorías. */
 export function StoreHeader() {
@@ -19,15 +18,7 @@ export function StoreHeader() {
             <HeaderSearch />
           </Suspense>
         </div>
-        <nav aria-label="Atajos" className="ml-auto flex items-center gap-4">
-          <Link href="/closet?estado=favoritas" aria-label="Favoritas" className="hover:text-accent">
-            <Heart className="size-6" strokeWidth={1.6} />
-          </Link>
-          <Link href="/cabina" aria-label="Charola del outfit" className="hover:text-accent">
-            <ShoppingBag className="size-6" strokeWidth={1.6} />
-          </Link>
-          <UserMenu />
-        </nav>
+        <HeaderActions />
       </div>
       <div className="px-4 py-3 md:hidden">
         <Suspense fallback={<HeaderSearchFallback />}>

@@ -1,0 +1,75 @@
+import { getFirebaseAuth } from "@/lib/firebase/client";
+import type { ApiErrorBody, ApiErrorCode, GarmentAnalysisResponse } from "@/lib/schemas/api";
+import type { PreparedImage } from "./image";
+
+export class AiRequestError extends Error {
+  constructor(
+    readonly code: ApiErrorCode | "NETWORK",
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "AiRequestError";
+  }
+}
+
+const FALLBACK_MESSAGES: Partial<Record<ApiErrorCode | "NETWORK", string>> = {
+  UNAUTHENTICATED: "Tu sesión expiró. Vuelve a entrar.",
+  INVALID_TOKEN: "Tu sesión expiró. Vuelve a entrar.",
+  AI_NOT_ALLOWED: "Tu cuenta no tiene acceso a la IA.",
+  NETWORK: "No hubo conexión con el servidor. Revisa tu internet.",
+};
+
+function isApiErrorBody(value: unknown): value is ApiErrorBody {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "error" in value &&
+    typeof (value as ApiErrorBody).error?.code === "string"
+  );
+}
+
+async function send(path: string, body: unknown, forceRefresh: boolean, signal?: AbortSignal): Promise<Response> {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) throw new AiRequestError("UNAUTHENTICATED", FALLBACK_MESSAGES.UNAUTHENTICATED!, 401);
+  const token = await user.getIdToken(forceRefresh);
+  try {
+    return await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new AiRequestError("NETWORK", FALLBACK_MESSAGES.NETWORK!, 0);
+  }
+}
+
+/** POST a /api/ai/* con el ID token de Firebase. Lanza AiRequestError con un mensaje listo para mostrar. */
+export async function postAi<T>(path: string, body: unknown, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
+  let response = await send(path, body, false, signal);
+  // El token pudo vencer justo ahora: se renueva una vez y se reintenta.
+  if (response.status === 401) response = await send(path, body, true, signal);
+
+  const payload: unknown = await response.json().catch(() => null);
+  if (response.ok) return payload as T;
+  if (isApiErrorBody(payload)) {
+    const { code, message } = payload.error;
+    throw new AiRequestError(code, message || FALLBACK_MESSAGES[code] || "Algo salió mal.", response.status);
+  }
+  throw new AiRequestError("INTERNAL", "El servidor respondió con un error. Intenta de nuevo.", response.status);
+}
+
+export function analyzeGarmentPhoto(image: PreparedImage, signal?: AbortSignal): Promise<GarmentAnalysisResponse> {
+  return postAi<GarmentAnalysisResponse>(
+    "/api/ai/garment-analysis",
+    { imageBase64: image.base64, mediaType: "image/jpeg" },
+    { signal },
+  );
+}
+
+export function describeAiError(error: unknown): string {
+  if (error instanceof AiRequestError) return error.message;
+  return "Algo salió mal con la IA. Intenta de nuevo.";
+}

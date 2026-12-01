@@ -73,8 +73,39 @@
   animation: shimmer 1.4s ease-in-out infinite;
 }
 
+/* Escaneo verde tipo CRT mientras la IA analiza una foto (guiño a la cabina). */
+@keyframes scan {
+  from {
+    transform: translateY(-10%);
+  }
+  to {
+    transform: translateY(1000%);
+  }
+}
+
+.scan-overlay {
+  background:
+    repeating-linear-gradient(0deg, rgb(57 255 136 / 0.07) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, rgb(17 17 17 / 0.05), rgb(17 17 17 / 0.2));
+  overflow: hidden;
+}
+
+.scan-line {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 10%;
+  background: linear-gradient(180deg, transparent, rgb(57 255 136 / 0.55) 85%, var(--color-crt));
+  box-shadow: 0 6px 18px rgb(57 255 136 / 0.6);
+  animation: scan 2.2s ease-in-out infinite alternate;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
     animation: none;
+  }
+  .scan-line {
+    animation: none;
+    top: 45%;
   }
 }

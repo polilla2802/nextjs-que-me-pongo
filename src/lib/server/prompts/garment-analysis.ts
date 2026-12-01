@@ -37,7 +37,7 @@ ${typeList}
 - styles: de 1 a 3 estilos de esta lista: ${styleList}.
 - material: material probable en español (algodón, mezclilla, poliéster, piel, lino, punto…) o null si no se distingue.
 - fit: ajustado, regular u holgado según el corte que se ve; null si no se puede saber (p. ej. accesorios).
-- photoView: desde dónde se tomó la foto: frente, espalda, lateral, doblada (plegada o en paquete) o puesta (la trae una persona). Fíjate en la capucha, las etiquetas del cuello y los botones para distinguir frente de espalda.
+- photoView: desde dónde se tomó la foto: frente, espalda, lateral, detalle (acercamiento a la tela, una etiqueta o el estampado), doblada (plegada o en paquete) o puesta (la trae una persona). Fíjate en la capucha, las etiquetas del cuello y los botones para distinguir frente de espalda.
 - printPlacement: dónde está el estampado, logo o gráfico principal en la prenda real: ninguno, frente, espalda, frente_y_espalda, manga u otro. Si la foto es de espalda y el gráfico se ve ahí, es espalda.
 - description: una o dos frases en español: cómo es la prenda y con qué se lleva bien. Sin adjetivos de venta.
 

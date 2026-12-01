@@ -108,6 +108,45 @@ export const GARMENT_TYPE_LABELS: Labeled<GarmentType> = {
   joyeria: "Joyería",
 };
 
+/** Nombre en singular, para la ficha de una prenda. */
+export const GARMENT_TYPE_NAMES: Labeled<GarmentType> = {
+  playera: "Playera",
+  camisa: "Camisa",
+  polo: "Polo",
+  blusa: "Blusa",
+  top: "Top",
+  sueter: "Suéter",
+  sudadera: "Sudadera",
+  pantalon: "Pantalón",
+  jeans: "Jeans",
+  pants: "Pants o jogger",
+  shorts: "Shorts",
+  falda: "Falda",
+  vestido: "Vestido",
+  overol: "Overol",
+  chamarra: "Chamarra",
+  saco: "Saco o blazer",
+  abrigo: "Abrigo",
+  chaleco: "Chaleco",
+  rompevientos: "Rompevientos",
+  tenis: "Tenis",
+  zapatos: "Zapatos",
+  botas: "Botas",
+  mocasines: "Mocasines",
+  sandalias: "Sandalias",
+  gorra: "Gorra",
+  sombrero: "Sombrero",
+  gorro: "Gorro",
+  cinturon: "Cinturón",
+  reloj: "Reloj",
+  lentes: "Lentes",
+  bolsa: "Bolsa",
+  mochila: "Mochila",
+  bufanda: "Bufanda",
+  corbata: "Corbata",
+  joyeria: "Joyería",
+};
+
 /** Las cuatro formalidades del tablero de la cabina. */
 export const FORMALITIES = ["formal", "semi_formal", "semi_casual", "casual"] as const;
 export type Formality = (typeof FORMALITIES)[number];

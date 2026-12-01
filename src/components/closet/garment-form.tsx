@@ -1,0 +1,254 @@
+"use client";
+
+import { X } from "lucide-react";
+import { ChoiceChips } from "@/components/ui/choice-chips";
+import { ColorSwatches } from "@/components/ui/color-swatches";
+import { Field, INPUT, NumberField, SelectField, TextField } from "@/components/ui/field";
+import {
+  COLOR_FAMILIES,
+  FORMALITIES,
+  FORMALITY_LABELS,
+  GARMENT_CATEGORIES,
+  GARMENT_CATEGORY_LABELS,
+  GARMENT_TYPE_KEYS,
+  GARMENT_TYPE_NAMES,
+  GARMENT_TYPES,
+  LETTER_SIZES,
+  OCCASION_LABELS,
+  OCCASIONS,
+  SEASON_LABELS,
+  SEASONS,
+  STYLE_LABELS,
+  STYLES,
+  type GarmentType,
+} from "@/lib/schemas/enums";
+import {
+  GARMENT_FIT_LABELS,
+  GARMENT_FITS,
+  MAX_COLOR_FAMILIES,
+  MAX_STYLES,
+  PATTERN_LABELS,
+  PATTERNS,
+  PRINT_PLACEMENT_LABELS,
+  PRINT_PLACEMENTS,
+  type GarmentFormValues,
+} from "@/lib/schemas/garment";
+
+export type GarmentFormErrors = Record<string, string>;
+
+/** Errores de zod → { campo: mensaje } (el primero de cada campo). */
+export function toFieldErrors(issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>): GarmentFormErrors {
+  const errors: GarmentFormErrors = {};
+  for (const issue of issues) {
+    const key = String(issue.path[0] ?? "");
+    errors[key] ??= issue.message;
+  }
+  return errors;
+}
+
+function options<T extends string>(values: ReadonlyArray<T>, labels: Readonly<Record<T, string>>) {
+  return values.map((value) => ({ value, label: labels[value] }));
+}
+
+type Props = {
+  values: GarmentFormValues;
+  onChange: (patch: Partial<GarmentFormValues>) => void;
+  errors: GarmentFormErrors;
+};
+
+/** Ficha editable de una prenda (alta y edición). */
+export function GarmentForm({ values, onChange, errors }: Props) {
+  const colorsFull = values.colorFamilies.length >= MAX_COLOR_FAMILIES;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <TextField
+        label="Nombre"
+        value={values.name}
+        onChange={(name) => onChange({ name })}
+        error={errors.name}
+        maxLength={60}
+        placeholder="Sudadera negra con capucha"
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Tipo" error={errors.type}>
+          {({ id, describedBy, invalid }) => (
+            <select
+              id={id}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              value={values.type ?? ""}
+              onChange={(event) => onChange({ type: (event.target.value || undefined) as GarmentType | undefined })}
+              className={INPUT}
+            >
+              <option value="">Elige…</option>
+              {GARMENT_CATEGORIES.map((category) => (
+                <optgroup key={category} label={GARMENT_CATEGORY_LABELS[category]}>
+                  {GARMENT_TYPE_KEYS.filter((type) => GARMENT_TYPES[type] === category).map((type) => (
+                    <option key={type} value={type}>
+                      {GARMENT_TYPE_NAMES[type]}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          )}
+        </Field>
+        <SelectField
+          label="Estampado"
+          value={values.pattern}
+          options={options(PATTERNS, PATTERN_LABELS)}
+          onChange={(pattern = "liso") =>
+            // Una prenda lisa no tiene dónde llevar estampado.
+            onChange(pattern === "liso" ? { pattern, printPlacement: "ninguno" } : { pattern })
+          }
+        />
+      </div>
+
+      {values.pattern !== "liso" && (
+        <SelectField
+          label="¿Dónde va el estampado o logo?"
+          value={values.printPlacement}
+          options={options(PRINT_PLACEMENTS, PRINT_PLACEMENT_LABELS)}
+          onChange={(printPlacement) => onChange({ printPlacement: printPlacement ?? "ninguno" })}
+          hint="Ayuda al probador a ponerlo en su lugar."
+        />
+      )}
+
+      <ChoiceChips
+        legend="Formalidad"
+        options={options(FORMALITIES, FORMALITY_LABELS)}
+        value={values.formality}
+        onChange={(formality) => onChange({ formality })}
+        error={errors.formality}
+      />
+
+      <ChoiceChips
+        multiple
+        legend="Temporada"
+        hint="Si no marcas ninguna, cuenta como de todo el año."
+        options={options(SEASONS, SEASON_LABELS)}
+        value={values.seasons}
+        onChange={(seasons) => onChange({ seasons })}
+      />
+
+      <div className="flex flex-col gap-3">
+        <ColorSwatches
+          legend="Colores"
+          value={values.colorFamilies}
+          onChange={(colorFamilies) => onChange({ colorFamilies })}
+          hint={`Máximo ${MAX_COLOR_FAMILIES}. Son los que usan los filtros de la tienda.`}
+          disabled={colorsFull ? COLOR_FAMILIES.filter((color) => !values.colorFamilies.includes(color)) : []}
+        />
+        {errors.colorFamilies && <p className="text-xs text-danger">{errors.colorFamilies}</p>}
+        {values.colors.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted">Tonos detectados:</span>
+            {values.colors.map((color, index) => (
+              <span key={`${color.hex}-${index}`} className="inline-flex items-center gap-1.5 border border-line py-1 pl-2 pr-1 text-xs">
+                <span aria-hidden className="size-3 rounded-full border border-black/10" style={{ background: color.hex }} />
+                {color.name}
+                <button
+                  type="button"
+                  aria-label={`Quitar ${color.name}`}
+                  onClick={() => onChange({ colors: values.colors.filter((_, position) => position !== index) })}
+                  className="p-0.5 hover:bg-surface"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="Talla" optional error={errors.size}>
+          {({ id, describedBy, invalid }) => (
+            <>
+              <input
+                id={id}
+                list={`${id}-tallas`}
+                value={values.size}
+                maxLength={12}
+                autoComplete="off"
+                placeholder="M, 32, 27 MX…"
+                aria-describedby={describedBy}
+                aria-invalid={invalid}
+                onChange={(event) => onChange({ size: event.target.value })}
+                className={INPUT}
+              />
+              <datalist id={`${id}-tallas`}>
+                {LETTER_SIZES.map((size) => (
+                  <option key={size} value={size} />
+                ))}
+              </datalist>
+            </>
+          )}
+        </Field>
+        <TextField label="Marca" optional value={values.brand} onChange={(brand) => onChange({ brand })} error={errors.brand} maxLength={40} />
+        <NumberField
+          label="Precio"
+          optional
+          unit="MXN"
+          value={values.priceMXN}
+          onChange={(priceMXN) => onChange({ priceMXN })}
+          error={errors.priceMXN}
+          hint="Para calcular el costo por uso"
+        />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SelectField
+          label="Corte"
+          optional
+          value={values.fit}
+          options={options(GARMENT_FITS, GARMENT_FIT_LABELS)}
+          onChange={(fit) => onChange({ fit })}
+        />
+        <TextField
+          label="Material"
+          optional
+          value={values.material}
+          onChange={(material) => onChange({ material })}
+          error={errors.material}
+          maxLength={40}
+          placeholder="Algodón, mezclilla…"
+        />
+      </div>
+
+      <ChoiceChips
+        multiple
+        optional
+        legend="Ocasiones"
+        options={options(OCCASIONS, OCCASION_LABELS)}
+        value={values.occasions}
+        onChange={(occasions) => onChange({ occasions })}
+      />
+
+      <ChoiceChips
+        multiple
+        optional
+        legend="Estilo"
+        hint={`Máximo ${MAX_STYLES}.`}
+        options={options(STYLES, STYLE_LABELS)}
+        value={values.styles}
+        onChange={(styles) => {
+          if (styles.length <= MAX_STYLES) onChange({ styles });
+        }}
+        error={errors.styles}
+      />
+
+      <TextField
+        multiline
+        optional
+        label="Descripción"
+        value={values.description}
+        onChange={(description) => onChange({ description })}
+        error={errors.description}
+        maxLength={280}
+      />
+    </div>
+  );
+}

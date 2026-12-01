@@ -3,7 +3,8 @@
 import { useId, type ReactNode } from "react";
 import { cn } from "./cn";
 
-const INPUT =
+/** Estilo de los campos de texto; sirve para inputs propios dentro de <Field>. */
+export const INPUT =
   "h-11 w-full border border-line bg-paper px-3 text-sm text-ink placeholder:text-muted/70 focus:border-ink focus:outline-none aria-[invalid=true]:border-danger";
 
 type FieldProps = {

@@ -10,12 +10,15 @@ const BUTTON = "flex h-11 w-12 items-center justify-center bg-ink text-paper";
 /** Búsqueda del clóset: navega a /closet?q=… sin recargar la página. */
 export function HeaderSearch() {
   const searchParams = useSearchParams();
+  const query = searchParams.get("q") ?? "";
   return (
     <Form action="/closet" role="search" className="flex w-full max-w-xl">
       <input
+        // Si la búsqueda cambia desde otro lado (p. ej. quitando el chip), el campo se actualiza.
+        key={query}
         name="q"
         type="search"
-        defaultValue={searchParams.get("q") ?? ""}
+        defaultValue={query}
         placeholder="Buscar en mi clóset"
         aria-label="Buscar en mi clóset"
         className={INPUT}

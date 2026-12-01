@@ -6,7 +6,7 @@ export function PageSkeleton() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
         {Array.from({ length: 8 }, (_, index) => (
           <div key={index} className="flex flex-col gap-2">
-            <div className="skeleton aspect-[3/4] w-full" />
+            <div className="skeleton aspect-3/4 w-full" />
             <div className="skeleton h-3 w-3/4" />
             <div className="skeleton h-3 w-1/2" />
           </div>
