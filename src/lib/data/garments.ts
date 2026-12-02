@@ -17,6 +17,7 @@ import { getDb } from "@/lib/firebase/client";
 import { GARMENT_TYPES } from "@/lib/schemas/enums";
 import { deletePaths, newFileId, uploadJpeg } from "./storage";
 import { MAX_GARMENT_PHOTOS, type Garment, type GarmentFields, type GarmentPhoto, type PhotoView } from "@/lib/schemas/garment";
+import type { GarmentReview } from "@/lib/schemas/garment-review";
 
 export function garmentsCol(uid: string): CollectionReference {
   return collection(getDb(), "users", uid, "garments");
@@ -96,6 +97,11 @@ export async function updateGarmentFields(uid: string, id: string, fields: Garme
     category: GARMENT_TYPES[fields.type],
     updatedAt: serverTimestamp(),
   });
+}
+
+/** Guarda el análisis del estilista en la prenda (reemplaza el anterior); la fecha la pone Firestore. */
+export async function saveGarmentReview(uid: string, id: string, review: GarmentReview): Promise<void> {
+  await updateDoc(garmentRef(uid, id), { analysis: { ...review, analyzedAt: serverTimestamp() } });
 }
 
 /** Agrega fotos al final de la galería. */

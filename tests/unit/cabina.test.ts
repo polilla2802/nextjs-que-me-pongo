@@ -24,6 +24,7 @@ function item(id: string, type: AiCatalogItem["type"], overrides: Partial<AiCata
     occasions: [],
     styles: [],
     description: "",
+    condition: null,
     favorite: false,
     timesWorn: 0,
     lastWorn: null,

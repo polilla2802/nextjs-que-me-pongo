@@ -10,6 +10,8 @@ import {
   FORMALITY_LABELS,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_LABELS,
+  GARMENT_CONDITION_INFO,
+  GARMENT_CONDITIONS,
   GARMENT_TYPE_KEYS,
   GARMENT_TYPE_NAMES,
   GARMENT_TYPES,
@@ -131,6 +133,17 @@ export function GarmentForm({ values, onChange, errors }: Props) {
         options={options(SEASONS, SEASON_LABELS)}
         value={values.seasons}
         onChange={(seasons) => onChange({ seasons })}
+      />
+
+      <ChoiceChips
+        legend="Estado"
+        optional
+        columns={3}
+        hint="Lo marcas tú: la IA no puede saber desde la foto qué tan usada está."
+        options={GARMENT_CONDITIONS.map((value) => ({ value, label: GARMENT_CONDITION_INFO[value].label, hint: GARMENT_CONDITION_INFO[value].hint }))}
+        value={values.condition}
+        onChange={(condition) => onChange({ condition })}
+        allowClear
       />
 
       <div className="flex flex-col gap-3">

@@ -27,6 +27,7 @@ function garment(id: string, type: AiCatalogItem["type"], name: string, extra: P
     occasions: [],
     styles: [],
     description: "",
+    condition: null,
     favorite: false,
     timesWorn: 0,
     lastWorn: null,

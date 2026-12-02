@@ -200,6 +200,15 @@ export const STYLE_LABELS: Labeled<Style> = {
   bohemio: "Bohemio",
 };
 
+/** Estado de la prenda: lo marca la persona a mano (la IA no lo adivina). */
+export const GARMENT_CONDITIONS = ["nueva", "usada", "vieja"] as const;
+export type GarmentCondition = (typeof GARMENT_CONDITIONS)[number];
+export const GARMENT_CONDITION_INFO: Readonly<Record<GarmentCondition, { label: string; hint: string }>> = {
+  nueva: { label: "Nueva", hint: "Sin uso o casi sin uso" },
+  usada: { label: "Usada", hint: "Con uso, pero en buen estado" },
+  vieja: { label: "Vieja", hint: "Desgastada: deslavada, con bolitas o detalles" },
+};
+
 export const LETTER_SIZES = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "XXXXL", "Unitalla"] as const;
 export type LetterSize = (typeof LETTER_SIZES)[number];
 

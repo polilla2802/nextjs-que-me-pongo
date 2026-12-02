@@ -3,6 +3,8 @@ import type {
   ApiErrorBody,
   ApiErrorCode,
   GarmentAnalysisResponse,
+  GarmentReviewRequest,
+  GarmentReviewResponse,
   OutfitReviewRequest,
   OutfitReviewResponse,
   OutfitsRequest,
@@ -96,6 +98,11 @@ export function requestOutfits(body: OutfitsRequest, signal?: AbortSignal): Prom
 /** El estilista analiza un outfit: calificación con las reglas de moda, por qué funciona y cómo mejorarlo. */
 export function requestOutfitReview(body: OutfitReviewRequest, signal?: AbortSignal): Promise<OutfitReviewResponse> {
   return postAi<OutfitReviewResponse>("/api/ai/outfit-analysis", body, { signal });
+}
+
+/** El estilista analiza una prenda: calificación con las reglas, por qué le favorece y outfits con su clóset. */
+export function requestGarmentReview(body: GarmentReviewRequest, signal?: AbortSignal): Promise<GarmentReviewResponse> {
+  return postAi<GarmentReviewResponse>("/api/ai/garment-review", body, { signal });
 }
 
 export function describeAiError(error: unknown): string {

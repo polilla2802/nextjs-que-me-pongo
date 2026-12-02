@@ -7,6 +7,7 @@ import {
   COLOR_FAMILIES,
   FIT_PREFERENCES,
   FORMALITIES,
+  GARMENT_CONDITIONS,
   GARMENT_TYPE_KEYS,
   OCCASIONS,
   SEASONS,
@@ -15,6 +16,7 @@ import {
   UNDERTONES,
 } from "./enums";
 import { GARMENT_FITS, PATTERNS, PRINT_PLACEMENTS, type GarmentTags } from "./garment";
+import type { GarmentReviewData } from "./garment-review";
 import { MAX_ACCESSORIES, type MissingPiece, type OutfitReviewData, type SuggestedOutfit } from "./outfit";
 
 /** Contratos de los endpoints /api/ai/*, compartidos entre cliente y servidor. */
@@ -71,6 +73,8 @@ export const aiCatalogItemSchema = z.object({
   occasions: z.array(z.enum(OCCASIONS)).max(OCCASIONS.length),
   styles: z.array(z.enum(STYLES)).max(3),
   description: z.string().max(300),
+  /** Estado que marcó la persona (nueva, usada o vieja); null si no lo ha marcado. */
+  condition: z.enum(GARMENT_CONDITIONS).nullable().catch(null),
   favorite: z.boolean(),
   timesWorn: z.number().int().min(0),
   lastWorn: z.string().regex(DATE_KEY_PATTERN).nullable(),
@@ -140,6 +144,22 @@ export const outfitReviewRequestSchema = z.object({
 });
 export type OutfitReviewRequest = z.infer<typeof outfitReviewRequestSchema>;
 export type OutfitReviewResponse = { review: OutfitReviewData };
+
+// ── Análisis de una prenda ──────────────────────────────────────────────────
+
+export const garmentReviewRequestSchema = z.object({
+  /** La prenda a analizar (debe venir en el catálogo). */
+  garmentId: z.string().min(1).max(64),
+  today: z.string().regex(DATE_KEY_PATTERN),
+  profile: aiProfileSchema,
+  /** El clóset (fichas de texto, sin fotos), con la prenda aunque esté archivada. */
+  catalog: z
+    .array(aiCatalogItemSchema)
+    .min(1, "Tu clóset está vacío")
+    .max(MAX_CATALOG_SIZE, `El análisis trabaja con hasta ${MAX_CATALOG_SIZE} prendas`),
+});
+export type GarmentReviewRequest = z.infer<typeof garmentReviewRequestSchema>;
+export type GarmentReviewResponse = { review: GarmentReviewData };
 
 export const API_ERROR_CODES = [
   "UNAUTHENTICATED",

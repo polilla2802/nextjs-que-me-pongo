@@ -25,6 +25,7 @@ function item(id: string, type: AiCatalogItem["type"], name: string, extra: Part
     occasions: [],
     styles: [],
     description: "",
+    condition: null,
     favorite: false,
     timesWorn: 0,
     lastWorn: null,

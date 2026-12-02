@@ -8,6 +8,8 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { EmptyState } from "@/components/ui/empty-state";
 import { DetailSkeleton } from "@/components/ui/skeletons";
+import { formatGrade } from "@/lib/cabina/analysis";
+import { toAiCatalogItem } from "@/lib/cabina/catalog";
 import { ImagePrepError, prepareGarmentImage } from "@/lib/client/image";
 import { useToday } from "@/lib/client/use-today";
 import { costPerUse, isNewGarment, lastWornDate, timesWorn, wornOn } from "@/lib/closet/stats";
@@ -17,6 +19,7 @@ import {
   describeSaveError,
   removeGarmentPhoto,
   saveGarmentPhotos,
+  saveGarmentReview,
   setGarmentArchived,
   setGarmentFavorite,
   setGarmentWorn,
@@ -31,6 +34,7 @@ import {
   COLOR_FAMILY_INFO,
   FORMALITY_LABELS,
   GARMENT_CATEGORY_LABELS,
+  GARMENT_CONDITION_INFO,
   GARMENT_TYPE_NAMES,
   OCCASION_LABELS,
   SEASON_LABELS,
@@ -49,7 +53,9 @@ import {
   type GarmentFormValues,
   type PhotoView,
 } from "@/lib/schemas/garment";
+import { garmentReviewMatches } from "@/lib/schemas/garment-review";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
+import { GarmentAnalysis } from "./garment-analysis";
 import { GarmentForm, toFieldErrors, type GarmentFormErrors } from "./garment-form";
 import { AddPhotoTile, PhotoGallery, PhotoTools } from "./photo-gallery";
 
@@ -123,6 +129,8 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
   const inTray = tray.has(garment.id);
   const shownIndex = Math.min(photoIndex, garment.photos.length - 1);
   const shownPhoto = garment.photos[shownIndex];
+  // La calificación del estilista, si su análisis corresponde a la prenda como está ahora.
+  const currentReview = garment.analysis && garmentReviewMatches(garment.analysis, toAiCatalogItem(garment)) ? garment.analysis : null;
 
   async function runPhoto(status: string, action: () => Promise<void>, success?: string) {
     setPhotoBusy(status);
@@ -359,6 +367,12 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
                 {GARMENT_TYPE_NAMES[garment.type]} · {FORMALITY_LABELS[garment.formality]}
               </p>
               <h1 className="mt-1 font-display text-xl font-extrabold uppercase tracking-wide sm:text-2xl md:text-3xl">{garment.name}</h1>
+              {currentReview && (
+                <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm">
+                  <span className="font-mono text-2xl font-bold">{formatGrade(currentReview.grade)}</span>
+                  <span className="text-muted">/10 · {currentReview.verdict}</span>
+                </p>
+              )}
             </div>
 
             {garment.priceMXN != null && (
@@ -426,6 +440,16 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
               <Row label="Temporada">
                 {garment.seasons.length ? garment.seasons.map((season) => SEASON_LABELS[season]).join(" y ") : "Todo el año"}
               </Row>
+              <Row label="Estado">
+                {garment.condition ? (
+                  <>
+                    {GARMENT_CONDITION_INFO[garment.condition].label}
+                    <span className="text-muted"> · {GARMENT_CONDITION_INFO[garment.condition].hint.toLowerCase()}</span>
+                  </>
+                ) : (
+                  <span className="text-muted">Sin registrar (márcalo en Editar)</span>
+                )}
+              </Row>
               {garment.size && <Row label="Talla">{garment.size}</Row>}
               {garment.fit && <Row label="Corte">{GARMENT_FIT_LABELS[garment.fit]}</Row>}
               {garment.material && <Row label="Material">{garment.material}</Row>}
@@ -447,6 +471,15 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
 
             {garment.description && <p className="text-sm leading-relaxed text-ink/80">{garment.description}</p>}
             {garment.ai && <p className="text-xs text-muted">Etiquetada con IA ({garment.ai.model}).</p>}
+
+            <GarmentAnalysis
+              garment={garment}
+              onReview={(review) =>
+                void saveGarmentReview(user.uid, garment.id, review).catch(() =>
+                  setMessage({ kind: "error", text: "El análisis salió, pero no se pudo guardar con la prenda. Revisa tu conexión." }),
+                )
+              }
+            />
 
             <StatusMessage message={message} />
 

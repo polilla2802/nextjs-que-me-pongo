@@ -7,6 +7,7 @@ import {
   COLOR_FAMILY_INFO,
   FIT_PREFERENCE_LABELS,
   FORMALITY_LABELS,
+  GARMENT_CONDITION_INFO,
   GARMENT_TYPE_NAMES,
   OCCASION_LABELS,
   SEASON_LABELS,
@@ -124,6 +125,7 @@ export function formatCatalogLine({ alias, item, category }: CatalogEntry): stri
     item.material ? clip(item.material, 30).toLowerCase() : null,
     item.occasions.length ? `para ${item.occasions.map((occasion) => OCCASION_LABELS[occasion].toLowerCase()).join(", ")}` : null,
     item.styles.length ? item.styles.map((style) => STYLE_LABELS[style].toLowerCase()).join(", ") : null,
+    item.condition ? `estado ${GARMENT_CONDITION_INFO[item.condition].label.toLowerCase()}` : null,
     usage,
     item.description ? clip(item.description, 120) : null,
   ]
@@ -136,7 +138,7 @@ export function formatProfileAndCatalog(profile: AiProfile, entries: ReadonlyArr
   return [
     formatProfile(profile),
     "",
-    `CLÓSET (${entries.length} prendas; cada línea: id | categoría · tipo | nombre | formalidad | temporada | colores | estampado | corte | material | ocasiones | estilos | uso | descripción)`,
+    `CLÓSET (${entries.length} prendas; cada línea: id | categoría · tipo | nombre | formalidad | temporada | colores | estampado | corte | material | ocasiones | estilos | estado | uso | descripción)`,
     ...entries.map(formatCatalogLine),
   ].join("\n");
 }

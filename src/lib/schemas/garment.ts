@@ -5,6 +5,7 @@ import {
   COLOR_FAMILIES,
   FORMALITIES,
   GARMENT_CATEGORIES,
+  GARMENT_CONDITIONS,
   GARMENT_TYPE_KEYS,
   GARMENT_TYPES,
   LETTER_SIZES,
@@ -14,11 +15,13 @@ import {
   type ColorFamily,
   type Formality,
   type GarmentCategory,
+  type GarmentCondition,
   type GarmentType,
   type Occasion,
   type Season,
   type Style,
 } from "./enums";
+import { storedGarmentReviewSchema, type GarmentReview } from "./garment-review";
 import type { Profile } from "./profile";
 
 export const PATTERNS = ["liso", "rayas", "cuadros", "estampado", "grafico", "floral", "mezclilla", "texturizado", "otro"] as const;
@@ -135,6 +138,8 @@ export type GarmentFormValues = {
   styles: Style[];
   description: string;
   printPlacement: PrintPlacement;
+  /** Estado de la prenda: lo elige la persona (la IA no lo llena). */
+  condition: GarmentCondition | undefined;
 };
 
 /** "m" → "M", "27 mx" → "27 MX"; sin comas para que no rompan los filtros de la URL. */
@@ -182,6 +187,10 @@ export const garmentFormSchema = z.object({
   styles: z.array(z.enum(STYLES)).max(MAX_STYLES, `Elige máximo ${MAX_STYLES} estilos`),
   description: z.string().trim().max(280, "Máximo 280 caracteres"),
   printPlacement: z.enum(PRINT_PLACEMENTS),
+  condition: z
+    .enum(GARMENT_CONDITIONS)
+    .optional()
+    .transform((condition) => condition ?? null),
 });
 /** Campos editables tal como se guardan. */
 export type GarmentFields = z.output<typeof garmentFormSchema>;
@@ -221,6 +230,7 @@ export function emptyFormValues(size = ""): GarmentFormValues {
     styles: [],
     description: "",
     printPlacement: "ninguno",
+    condition: undefined,
   };
 }
 
@@ -242,6 +252,8 @@ export function formValuesFromTags(tags: GarmentTags, size = ""): GarmentFormVal
     styles: tags.styles.slice(0, MAX_STYLES),
     description: tags.description,
     printPlacement: tags.printPlacement,
+    // El estado lo marca la persona: la foto no dice si la prenda ya está gastada.
+    condition: undefined,
   };
 }
 
@@ -271,6 +283,8 @@ export type Garment = GarmentFields & {
   wornDates: string[];
   createdAt: Date | null;
   updatedAt: Date | null;
+  /** El último análisis del estilista (puede ser de antes de editarla: ver `garmentReviewMatches`). */
+  analysis: GarmentReview | null;
 };
 
 export function formValuesFromGarment(garment: Garment): GarmentFormValues {
@@ -291,6 +305,7 @@ export function formValuesFromGarment(garment: Garment): GarmentFormValues {
     styles: garment.styles,
     description: garment.description,
     printPlacement: garment.printPlacement,
+    condition: garment.condition ?? undefined,
   };
 }
 
@@ -337,6 +352,8 @@ const storedGarmentSchema = z.object({
   styles: knownValues(STYLES),
   description: z.string().catch(""),
   printPlacement: z.enum(PRINT_PLACEMENTS).catch("ninguno"),
+  condition: z.enum(GARMENT_CONDITIONS).nullable().catch(null),
+  analysis: storedGarmentReviewSchema.nullable().catch(null),
   photos: z
     .array(z.unknown())
     .catch([])
