@@ -2,14 +2,27 @@
 
 import { Bookmark, CalendarCheck, Check, Lightbulb, Lock, LockOpen, RefreshCw, ShoppingBag, Sparkles, X } from "lucide-react";
 import Link from "next/link";
+import { useMemo } from "react";
 import { GarmentPhoto } from "@/components/closet/garment-photo";
+import { OutfitAnalysis } from "@/components/outfit/outfit-analysis";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { analyzeOutfit, formatGrade, outfitGrade } from "@/lib/cabina/analysis";
+import { useToday } from "@/lib/client/use-today";
+import { useProfile } from "@/lib/data/profile-context";
 import { formatApproxMXN } from "@/lib/format";
 import type { OutfitsResponse } from "@/lib/schemas/api";
 import { FORMALITY_LABELS, OCCASION_LABELS, SEASON_LABELS, type Formality, type Occasion, type Season } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
-import { OUTFIT_SLOT_LABELS, outfitPieces, outfitSignature, type OutfitSlot, type SuggestedOutfit } from "@/lib/schemas/outfit";
+import {
+  OUTFIT_SLOT_LABELS,
+  outfitPieces,
+  outfitSignature,
+  reviewMatches,
+  type OutfitReview,
+  type OutfitSlot,
+  type SuggestedOutfit,
+} from "@/lib/schemas/outfit";
 
 export type CabinaRequest = { formality: Formality; season: Season | null; occasion: Occasion | null };
 
@@ -27,6 +40,9 @@ type Props = {
   saved: Readonly<Record<string, string>>;
   /** Firmas de los outfits marcados como usados hoy. */
   worn: ReadonlySet<string>;
+  /** Firma del outfit → análisis del estilista. */
+  reviews: Readonly<Record<string, OutfitReview>>;
+  onReview: (outfit: SuggestedOutfit, review: OutfitReview) => void;
   /** Firma del outfit con una acción en curso. */
   busy: string | null;
   onSave: (outfit: SuggestedOutfit) => void;
@@ -100,6 +116,8 @@ export function OutfitResults({
   onToggleLock,
   saved,
   worn,
+  reviews,
+  onReview,
   busy,
   onSave,
   onToggleWorn,
@@ -109,10 +127,27 @@ export function OutfitResults({
   loading,
   tryOnPhoto,
 }: Props) {
+  const today = useToday();
+  const profileState = useProfile();
+  const profile = profileState.status === "ready" ? profileState.profile : null;
+  // Calificación de cada opción: la del estilista si ya la analizó; si no, la de las reglas (sin IA, sin la rotación).
+  const grades = useMemo(
+    () =>
+      response.outfits.map((option) => {
+        const review = reviews[outfitSignature(option.items)];
+        if (review && reviewMatches(review, option.items, request.formality, request.season)) {
+          return { value: review.grade, byStylist: true };
+        }
+        const check = analyzeOutfit(option.items, byId, { formality: request.formality, season: request.season, today, profile: profile ?? {} });
+        return { value: outfitGrade(check), byStylist: false };
+      }),
+    [response.outfits, reviews, byId, request.formality, request.season, today, profile],
+  );
   const index = Math.min(active, response.outfits.length - 1);
   const outfit = response.outfits[index];
   const signature = outfitSignature(outfit.items);
-  const isSaved = Boolean(saved[signature]);
+  const savedId = saved[signature];
+  const isSaved = Boolean(savedId);
   const isWorn = worn.has(signature);
   const isBusy = busy === signature;
   const lockedGarments = locked.map((id) => byId.get(id)).filter((garment): garment is Garment => garment != null);
@@ -147,6 +182,11 @@ export function OutfitResults({
               )}
             >
               Opción {position + 1}
+              <span className={cn("ml-2 inline-flex items-center gap-0.5 font-mono font-semibold", position === index ? "text-crt" : "text-muted")}>
+                <span className="sr-only">, calificación {grades[position].byStylist ? "del estilista" : "de las reglas"} </span>
+                {grades[position].byStylist && <Sparkles aria-hidden className="size-3" />}
+                {formatGrade(grades[position].value)}
+              </span>
             </button>
           ))}
         </div>
@@ -205,9 +245,9 @@ export function OutfitResults({
               <Sparkles className="size-3.5" /> Probármelo
             </Button>
           </div>
-          {isSaved && (
-            <Link href="/outfits" className="text-xs font-semibold underline">
-              Ver en mis outfits
+          {savedId && (
+            <Link href={`/outfits/${savedId}`} className="text-xs font-semibold underline">
+              Ver el outfit guardado
             </Link>
           )}
           <p className="text-xs text-muted">
@@ -233,6 +273,15 @@ export function OutfitResults({
               </>
             )}
           </p>
+          <OutfitAnalysis
+            items={outfit.items}
+            formality={request.formality}
+            season={request.season}
+            occasion={request.occasion}
+            review={reviews[signature] ?? null}
+            onReview={(review) => onReview(outfit, review)}
+            actionLabel="Analizar esta opción"
+          />
         </div>
       </article>
 

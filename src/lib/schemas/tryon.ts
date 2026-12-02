@@ -6,8 +6,9 @@ import {
   GARMENT_TYPE_KEYS,
   type Formality,
 } from "./enums";
-import { PHOTO_VIEWS, PRINT_PLACEMENTS, timestampToDate } from "./garment";
-import { outfitItemsSchema, OUTFIT_SLOTS, type OutfitItems, type OutfitSlot } from "./outfit";
+import { timestampToDate } from "./common";
+import { PHOTO_VIEWS, PRINT_PLACEMENTS } from "./garment";
+import { outfitGarmentIds, outfitItemsSchema, OUTFIT_SLOTS, type OutfitItems, type OutfitSlot } from "./outfit";
 
 /** Precio de un crédito de la API de FASHN (dólares). */
 export const USD_PER_FASHN_CREDIT = 0.075;
@@ -150,19 +151,32 @@ export function parseTryOn(id: string, data: unknown): TryOnRecord | null {
   return result.success ? { ...result.data, id } : null;
 }
 
-/** El try-on más reciente de cada outfit guardado (los registros vienen del más nuevo al más viejo). */
-export function latestTryOnByOutfit(records: ReadonlyArray<TryOnRecord>): Map<string, { latest: TryOnRecord; count: number }> {
-  const map = new Map<string, { latest: TryOnRecord; count: number }>();
+/** Try-ons de cada outfit guardado, del más nuevo al más viejo (los que se están guardando van primero). */
+export function groupTryOnsByOutfit(records: ReadonlyArray<TryOnRecord>): Map<string, TryOnRecord[]> {
+  const map = new Map<string, TryOnRecord[]>();
   for (const record of records) {
     if (!record.outfitId) continue;
-    const current = map.get(record.outfitId);
-    if (!current) map.set(record.outfitId, { latest: record, count: 1 });
-    else {
-      current.count += 1;
-      if ((record.createdAt?.getTime() ?? Infinity) > (current.latest.createdAt?.getTime() ?? Infinity)) current.latest = record;
-    }
+    const list = map.get(record.outfitId);
+    if (list) list.push(record);
+    else map.set(record.outfitId, [record]);
   }
+  const time = (record: TryOnRecord) => record.createdAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  for (const list of map.values()) list.sort((a, b) => time(b) - time(a));
   return map;
+}
+
+/**
+ * ¿La imagen corresponde a las prendas que el outfit tiene ahora?
+ * Sí, si se probó toda su base y nada que ya no lleve (calzado, gorra y chamarra son opcionales al probar).
+ * Si se editó el outfit después, la imagen es de una versión anterior.
+ */
+export function tryOnMatchesOutfit(record: Pick<TryOnRecord, "garmentIds">, items: OutfitItems): boolean {
+  const current = new Set(outfitGarmentIds(items));
+  if (record.garmentIds.some((id) => !current.has(id))) return false;
+  return BASE_SLOTS.every((slot) => {
+    const id = items[slot];
+    return !id || record.garmentIds.includes(id);
+  });
 }
 
 /** Créditos y dólares gastados en try-ons del mes de `today` (AAAA-MM-DD). */

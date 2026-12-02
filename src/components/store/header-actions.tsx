@@ -2,7 +2,6 @@
 
 import { Heart, ShoppingBag } from "lucide-react";
 import Link from "next/link";
-import { OutfitTrayDrawer } from "@/components/outfit/outfit-tray-drawer";
 import { useGarments } from "@/lib/data/garments-context";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
 import { UserMenu } from "./user-menu";
@@ -19,7 +18,10 @@ function CountBadge({ count }: { count: number }) {
   );
 }
 
-/** Iconos del header: favoritas, charola del outfit (con contador) y cuenta. */
+/**
+ * Iconos del header: favoritas, charola del outfit (con contador) y cuenta.
+ * El cajón de la charola se dibuja en el layout, dentro del perfil (la calificación usa tus colores).
+ */
 export function HeaderActions() {
   const garments = useGarments();
   const tray = useOutfitTray();
@@ -48,7 +50,6 @@ export function HeaderActions() {
         </button>
         <UserMenu />
       </nav>
-      <OutfitTrayDrawer />
     </>
   );
 }

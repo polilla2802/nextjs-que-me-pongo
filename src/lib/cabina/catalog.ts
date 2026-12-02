@@ -2,35 +2,55 @@ import { lastWornDate, timesWorn } from "@/lib/closet/stats";
 import { MAX_CATALOG_SIZE, type AiCatalogItem, type AiProfile } from "@/lib/schemas/api";
 import type { GarmentCategory } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
+import { outfitGarmentIds, type OutfitItems } from "@/lib/schemas/outfit";
 import { computeAge, type ProfileDraft } from "@/lib/schemas/profile";
+
+/** Ficha de texto de una prenda: lo que leen la IA y las reglas de moda (sin fotos). */
+export function toAiCatalogItem(garment: Garment): AiCatalogItem {
+  return {
+    id: garment.id,
+    name: garment.name.slice(0, 80),
+    type: garment.type,
+    formality: garment.formality,
+    seasons: garment.seasons,
+    colors: garment.colors.slice(0, 4).map((color) => color.name.slice(0, 30)),
+    colorFamilies: garment.colorFamilies.slice(0, 3),
+    pattern: garment.pattern,
+    printPlacement: garment.printPlacement,
+    fit: garment.fit,
+    material: garment.material ? garment.material.slice(0, 40) : null,
+    occasions: garment.occasions,
+    styles: garment.styles.slice(0, 3),
+    description: garment.description.slice(0, 300),
+    favorite: garment.favorite,
+    timesWorn: timesWorn(garment),
+    lastWorn: lastWornDate(garment),
+  };
+}
+
+const byItemId = (a: AiCatalogItem, b: AiCatalogItem) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Fichas de texto de las prendas activas para la IA (sin fotos), en orden estable por id. */
 export function toAiCatalog(garments: ReadonlyArray<Garment>): AiCatalogItem[] {
-  return garments
-    .filter((garment) => !garment.archived)
-    .map(
-      (garment): AiCatalogItem => ({
-        id: garment.id,
-        name: garment.name.slice(0, 80),
-        type: garment.type,
-        formality: garment.formality,
-        seasons: garment.seasons,
-        colors: garment.colors.slice(0, 4).map((color) => color.name.slice(0, 30)),
-        colorFamilies: garment.colorFamilies.slice(0, 3),
-        pattern: garment.pattern,
-        printPlacement: garment.printPlacement,
-        fit: garment.fit,
-        material: garment.material ? garment.material.slice(0, 40) : null,
-        occasions: garment.occasions,
-        styles: garment.styles.slice(0, 3),
-        description: garment.description.slice(0, 300),
-        favorite: garment.favorite,
-        timesWorn: timesWorn(garment),
-        lastWorn: lastWornDate(garment),
-      }),
-    )
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .slice(0, MAX_CATALOG_SIZE);
+  return garments.filter((garment) => !garment.archived).map(toAiCatalogItem).sort(byItemId).slice(0, MAX_CATALOG_SIZE);
+}
+
+/**
+ * El clóset activo más ciertas prendas aunque estén archivadas (las que se analizan).
+ * Si hay más del máximo, esas prendas nunca se quedan fuera.
+ */
+export function toCatalogKeeping(garments: ReadonlyArray<Garment>, keepIds: ReadonlyArray<string>): AiCatalogItem[] {
+  const keep = new Set(keepIds);
+  const list = garments.filter((garment) => !garment.archived || keep.has(garment.id)).map(toAiCatalogItem).sort(byItemId);
+  if (list.length <= MAX_CATALOG_SIZE) return list;
+  const kept = list.filter((item) => keep.has(item.id));
+  const others = list.filter((item) => !keep.has(item.id)).slice(0, MAX_CATALOG_SIZE - kept.length);
+  return [...kept, ...others].sort(byItemId);
+}
+
+/** Clóset para analizar un outfit: el activo (para recomendar cambios con su propia ropa) más las prendas del outfit. */
+export function toReviewCatalog(garments: ReadonlyArray<Garment>, items: OutfitItems): AiCatalogItem[] {
+  return toCatalogKeeping(garments, outfitGarmentIds(items));
 }
 
 /** Lo que la IA necesita del perfil: medidas, colorimetría y gustos (sin nombre ni foto). */

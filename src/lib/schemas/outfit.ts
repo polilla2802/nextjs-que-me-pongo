@@ -10,7 +10,7 @@ import {
   type Occasion,
   type Season,
 } from "./enums";
-import { timestampToDate } from "./garment";
+import { textList, timestampToDate } from "./common";
 
 /** Lugares del outfit, en el orden en que se muestran (de la cabeza a los pies). */
 export const OUTFIT_SLOTS = ["headwear", "outerwear", "top", "onepiece", "bottom", "footwear"] as const;
@@ -84,6 +84,11 @@ export function outfitContains(items: OutfitItems, id: string): boolean {
   return outfitGarmentIds(items).includes(id);
 }
 
+/** ¿Tiene la base completa? Arriba + abajo, o una pieza. */
+export function hasOutfitBase(items: OutfitItems): boolean {
+  return Boolean(items.onepiece || (items.top && items.bottom));
+}
+
 /** Quita las prendas que ya no existen (borradas o archivadas). */
 export function pruneOutfit(items: OutfitItems, exists: (id: string) => boolean): OutfitItems {
   return outfitGarmentIds(items).reduce((next, id) => (exists(id) ? next : removeFromOutfit(next, id)), items);
@@ -133,7 +138,78 @@ export type SavedOutfit = CabinaDetails & {
   /** Días en que se usó (AAAA-MM-DD), ordenados. */
   wornDates: string[];
   createdAt: Date | null;
+  /** Última vez que se cambiaron sus prendas a mano (null si nunca). */
+  itemsEditedAt: Date | null;
+  /** El último análisis del estilista (puede ser de una versión anterior: ver `reviewMatches`). */
+  analysis: OutfitReview | null;
 };
+
+// ── Análisis de un outfit (el estilista, con IA) ────────────────────────────
+
+/**
+ * Lo que Claude devuelve al analizar un outfit (salida estructurada).
+ * Sin límites numéricos en el esquema: el servidor ajusta la calificación al rango de las reglas y recorta las listas.
+ */
+export const aiOutfitReviewSchema = z.object({
+  grade: z.number().describe("Calificación de 0 a 10 con un decimal, dentro del rango permitido por las reglas"),
+  verdict: z.string().describe("Veredicto de 2 a 4 palabras, en español de México"),
+  description: z.string().describe("2 o 3 frases que describen el outfit: las prendas, la silueta, la paleta y la vibra"),
+  whyItWorks: z.array(z.string()).describe("De 2 a 4 razones concretas de por qué se ve bien"),
+  features: z.array(z.string()).describe("De 3 a 5 características cortas: paleta, silueta, texturas, estilo, nivel de formalidad"),
+  occasions: z.array(z.enum(OCCASIONS)).describe("Las ocasiones de la lista para las que sí funciona"),
+  useCases: z.array(z.string()).describe("De 2 a 4 situaciones concretas en las que conviene usarlo"),
+  improvements: z.array(z.string()).describe("De 1 a 3 recomendaciones concretas para mejorarlo; si propones una prenda, mejor una de su clóset y por su nombre"),
+});
+export type AiOutfitReview = z.infer<typeof aiOutfitReviewSchema>;
+
+/** El análisis ya validado, tal como lo devuelve el servidor. */
+export type OutfitReviewData = AiOutfitReview & {
+  /** Calificación de las reglas de moda (sin IA) para las mismas prendas. */
+  rulesGrade: number;
+  rulesOk: boolean;
+  broken: string[];
+  /** Para qué prendas, formalidad y temporada se hizo (si cambian, el análisis es de una versión anterior). */
+  signature: string;
+  formality: Formality;
+  season: Season | null;
+  model: string;
+  estimatedUSD: number | null;
+};
+
+export type OutfitReview = OutfitReviewData & { analyzedAt: Date | null };
+
+const storedReviewSchema = z.object({
+  grade: z.number().catch(0),
+  verdict: z.string().catch(""),
+  description: z.string().catch(""),
+  whyItWorks: textList,
+  features: textList,
+  occasions: z
+    .array(z.unknown())
+    .catch([])
+    .transform((list) => list.filter((occasion): occasion is Occasion => OCCASIONS.includes(occasion as Occasion))),
+  useCases: textList,
+  improvements: textList,
+  rulesGrade: z.number().catch(0),
+  rulesOk: z.boolean().catch(true),
+  broken: textList,
+  signature: z.string(),
+  formality: z.enum(FORMALITIES),
+  season: z.enum(SEASONS).nullable().catch(null),
+  model: z.string().catch(""),
+  estimatedUSD: z.number().nullable().catch(null),
+  analyzedAt: timestampToDate,
+});
+
+/** ¿El análisis corresponde a estas prendas, formalidad y temporada? */
+export function reviewMatches(
+  review: Pick<OutfitReview, "signature" | "formality" | "season">,
+  items: OutfitItems,
+  formality: Formality,
+  season: Season | null,
+): boolean {
+  return review.signature === outfitSignature(items) && review.formality === formality && review.season === season;
+}
 
 const savedOutfitSchema = z.object({
   title: z.string().min(1).catch("Outfit"),
@@ -147,6 +223,8 @@ const savedOutfitSchema = z.object({
       [...new Set(list.filter((day): day is string => typeof day === "string" && DATE_KEY_PATTERN.test(day)))].sort(),
     ),
   createdAt: timestampToDate,
+  itemsEditedAt: timestampToDate,
+  analysis: storedReviewSchema.nullable().catch(null),
   formality: z.enum(FORMALITIES).nullable().catch(null),
   season: z.enum(SEASONS).nullable().catch(null),
   occasion: z.enum(OCCASIONS).nullable().catch(null),

@@ -10,14 +10,14 @@ import { describeAiError, requestOutfits } from "@/lib/client/ai-fetch";
 import { useToday } from "@/lib/client/use-today";
 import { describeSaveError } from "@/lib/data/garments";
 import { useGarments } from "@/lib/data/garments-context";
-import { saveOutfit, setOutfitWorn } from "@/lib/data/outfits";
+import { saveOutfit, saveOutfitReview, setOutfitWorn } from "@/lib/data/outfits";
 import { useProfile } from "@/lib/data/profile-context";
 import { useCurrentUser } from "@/lib/firebase/auth-context";
 import { pluralize } from "@/lib/format";
 import type { OutfitsResponse } from "@/lib/schemas/api";
 import { FORMALITY_LABELS, OCCASION_LABELS, SEASON_LABELS, type Formality, type Occasion, type Season } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
-import { MAX_ACCESSORIES, outfitGarmentIds, outfitSignature, type SuggestedOutfit } from "@/lib/schemas/outfit";
+import { MAX_ACCESSORIES, outfitGarmentIds, outfitSignature, type OutfitReview, type SuggestedOutfit } from "@/lib/schemas/outfit";
 import { bodyPhotoFor, getBodyPhotos } from "@/lib/schemas/profile";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
 import { useTryOn } from "@/lib/store/try-on";
@@ -52,6 +52,8 @@ export function CabinaView() {
   const [previous, setPrevious] = useState<string[][]>([]);
   const [saved, setSaved] = useState<Record<string, string>>({});
   const [worn, setWorn] = useState<Set<string>>(() => new Set());
+  // Análisis del estilista por firma del outfit: se guardan con el outfit al guardarlo.
+  const [reviews, setReviews] = useState<Record<string, OutfitReview>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const generationRef = useRef(0);
@@ -152,9 +154,24 @@ export function CabinaView() {
     const signature = outfitSignature(outfit.items);
     if (saved[signature]) return;
     void runAction(outfit, async () => {
-      const id = await saveOutfit(user.uid, { title: outfit.title, items: outfit.items, cabina: cabinaDetails(outfit) });
+      const id = await saveOutfit(user.uid, {
+        title: outfit.title,
+        items: outfit.items,
+        cabina: cabinaDetails(outfit),
+        analysis: reviews[signature] ?? null,
+      });
       setSaved((map) => ({ ...map, [signature]: id }));
     });
+  }
+
+  /** Un análisis nuevo: se recuerda para cuando se guarde, o se guarda de una vez si el outfit ya estaba guardado. */
+  function handleReview(outfit: SuggestedOutfit, review: OutfitReview) {
+    const signature = outfitSignature(outfit.items);
+    setReviews((map) => ({ ...map, [signature]: review }));
+    const savedId = saved[signature];
+    if (savedId) {
+      saveOutfitReview(user.uid, savedId, review).catch(() => setActionError("El análisis salió, pero no se pudo guardar con el outfit."));
+    }
   }
 
   /** "Lo usé hoy": si aún no estaba guardado, se guarda ya marcado; si sí, se marca o desmarca. */
@@ -170,6 +187,7 @@ export function CabinaView() {
           title: outfit.title,
           items: outfit.items,
           cabina: cabinaDetails(outfit),
+          analysis: reviews[signature] ?? null,
           wornToday: today,
         });
         setSaved((map) => ({ ...map, [signature]: id }));
@@ -267,6 +285,8 @@ export function CabinaView() {
           onToggleLock={toggleLock}
           saved={saved}
           worn={worn}
+          reviews={reviews}
+          onReview={handleReview}
           busy={busy}
           onSave={save}
           onToggleWorn={toggleWorn}

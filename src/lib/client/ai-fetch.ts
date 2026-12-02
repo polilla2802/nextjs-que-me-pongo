@@ -1,5 +1,13 @@
 import { getFirebaseAuth } from "@/lib/firebase/client";
-import type { ApiErrorBody, ApiErrorCode, GarmentAnalysisResponse, OutfitsRequest, OutfitsResponse } from "@/lib/schemas/api";
+import type {
+  ApiErrorBody,
+  ApiErrorCode,
+  GarmentAnalysisResponse,
+  OutfitReviewRequest,
+  OutfitReviewResponse,
+  OutfitsRequest,
+  OutfitsResponse,
+} from "@/lib/schemas/api";
 import type { TryOnStartResponse, TryOnStatusRequest, TryOnStatusResponse, TryOnStepRequest } from "@/lib/schemas/tryon";
 import type { PreparedImage } from "./image";
 
@@ -83,6 +91,11 @@ export function checkTryOnStep(body: TryOnStatusRequest, signal?: AbortSignal): 
 /** La Cabina: pide hasta 3 outfits (Claude Sonnet con las fichas de texto de las prendas). */
 export function requestOutfits(body: OutfitsRequest, signal?: AbortSignal): Promise<OutfitsResponse> {
   return postAi<OutfitsResponse>("/api/ai/outfits", body, { signal });
+}
+
+/** El estilista analiza un outfit: calificación con las reglas de moda, por qué funciona y cómo mejorarlo. */
+export function requestOutfitReview(body: OutfitReviewRequest, signal?: AbortSignal): Promise<OutfitReviewResponse> {
+  return postAi<OutfitReviewResponse>("/api/ai/outfit-analysis", body, { signal });
 }
 
 export function describeAiError(error: unknown): string {

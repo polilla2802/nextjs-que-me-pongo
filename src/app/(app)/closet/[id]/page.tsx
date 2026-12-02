@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DetailSkeleton, GarmentDetail } from "@/components/closet/garment-detail";
+import { GarmentDetail } from "@/components/closet/garment-detail";
+import { DetailSkeleton } from "@/components/ui/skeletons";
 
 export const metadata: Metadata = { title: "Prenda" };
 

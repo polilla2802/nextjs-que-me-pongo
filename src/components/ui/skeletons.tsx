@@ -1,3 +1,18 @@
+/** Esqueleto de una vista de detalle: foto a la izquierda y ficha a la derecha. */
+export function DetailSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Cargando" className="grid gap-6 md:grid-cols-2 md:gap-10">
+      <div className="skeleton aspect-3/4 w-full" />
+      <div className="flex flex-col gap-3">
+        <div className="skeleton h-4 w-32" />
+        <div className="skeleton h-8 w-3/4" />
+        <div className="skeleton h-10 w-full" />
+        <div className="skeleton h-32 w-full" />
+      </div>
+    </div>
+  );
+}
+
 /** Esqueleto de página con cuadrícula de tarjetas 3:4, como la tienda cargando. */
 export function PageSkeleton() {
   return (

@@ -7,22 +7,37 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/field";
 import { Sheet } from "@/components/ui/sheet";
+import { inferFormality } from "@/lib/cabina/analysis";
 import { useToday } from "@/lib/client/use-today";
 import { useGarments } from "@/lib/data/garments-context";
 import { saveOutfit } from "@/lib/data/outfits";
 import { useAuth } from "@/lib/firebase/auth-context";
-import { GARMENT_CATEGORY_LABELS, type GarmentCategory } from "@/lib/schemas/enums";
+import { GARMENT_CATEGORY_LABELS, type Formality, type GarmentCategory, type Season } from "@/lib/schemas/enums";
+import type { Garment } from "@/lib/schemas/garment";
 import {
   defaultOutfitTitle,
   OUTFIT_SLOT_LABELS,
   OUTFIT_SLOTS,
   outfitTitleSchema,
+  reviewMatches,
+  type OutfitReview,
   type OutfitSlot,
 } from "@/lib/schemas/outfit";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
 import { useTryOn } from "@/lib/store/try-on";
+import { OutfitAnalysis } from "./outfit-analysis";
 
 type Row = { slot: OutfitSlot | "accessory"; id: string };
+type SaveResult = {
+  kind: "saved" | "error";
+  text: string;
+  signature: string;
+  outfitId?: string;
+  title?: string;
+  formality?: Formality;
+};
+
+const NO_GARMENTS: ReadonlyMap<string, Garment> = new Map();
 
 /** Lo básico que le falta al outfit, con atajo a esa sección del clóset. */
 function missingPieces(items: ReturnType<typeof useOutfitTray>["items"]): GarmentCategory[] {
@@ -35,7 +50,10 @@ function missingPieces(items: ReturnType<typeof useOutfitTray>["items"]): Garmen
   return missing;
 }
 
-/** Cajón de la charola: las prendas elegidas, lo que falta y "Guardar outfit". */
+/**
+ * Cajón de la charola: las prendas elegidas, lo que falta, "Analizar mi outfit" y "Guardar outfit".
+ * Se dibuja en el layout dentro del perfil: la calificación usa los colores que te gustan y los que evitas.
+ */
 export function OutfitTrayDrawer() {
   const tray = useOutfitTray();
   const garments = useGarments();
@@ -44,9 +62,14 @@ export function OutfitTrayDrawer() {
   const today = useToday();
   const [title, setTitle] = useState("");
   const [saving, setSaving] = useState(false);
-  const [result, setResult] = useState<{ kind: "saved" | "error"; text: string; signature: string; outfitId?: string; title?: string } | null>(null);
+  const [result, setResult] = useState<SaveResult | null>(null);
+  // Para qué se analiza y se guarda el outfit; null = la formalidad que sugieren sus prendas.
+  const [formality, setFormality] = useState<Formality | null>(null);
+  const [season, setSeason] = useState<Season | null>(null);
+  // El último análisis del estilista: se guarda con el outfit si sigue correspondiendo a la charola.
+  const [review, setReview] = useState<OutfitReview | null>(null);
 
-  const byId = garments.status === "ready" ? garments.byId : null;
+  const byId = garments.status === "ready" ? garments.byId : NO_GARMENTS;
   const rows: Row[] = [
     ...OUTFIT_SLOTS.flatMap((slot) => (tray.items[slot] ? [{ slot, id: tray.items[slot] }] : [])),
     ...tray.items.accessories.map((id) => ({ slot: "accessory" as const, id })),
@@ -56,6 +79,12 @@ export function OutfitTrayDrawer() {
   const visibleResult = result?.signature === signature ? result : null;
   const missing = rows.length ? missingPieces(tray.items) : [];
   const close = () => tray.setOpen(false);
+
+  function resetOccasion() {
+    setFormality(null);
+    setSeason(null);
+    setReview(null);
+  }
 
   async function save() {
     if (!user || !rows.length) return;
@@ -67,9 +96,16 @@ export function OutfitTrayDrawer() {
     setSaving(true);
     try {
       const savedTitle = parsed.data || defaultOutfitTitle(today);
-      const outfitId = await saveOutfit(user.uid, { title: savedTitle, items: tray.items });
+      const savedFormality = formality ?? inferFormality(tray.items, byId);
+      const outfitId = await saveOutfit(user.uid, {
+        title: savedTitle,
+        items: tray.items,
+        formality: savedFormality,
+        season,
+        analysis: review && reviewMatches(review, tray.items, savedFormality, season) ? review : null,
+      });
       setTitle("");
-      setResult({ kind: "saved", text: "Outfit guardado.", signature, outfitId, title: savedTitle });
+      setResult({ kind: "saved", text: "Outfit guardado.", signature, outfitId, title: savedTitle, formality: savedFormality });
     } catch {
       setResult({ kind: "error", text: "No se pudo guardar el outfit. Revisa tu conexión.", signature });
     } finally {
@@ -98,7 +134,14 @@ export function OutfitTrayDrawer() {
           >
             <TextField label="Nombre del outfit" optional value={title} onChange={setTitle} placeholder={defaultOutfitTitle(today)} maxLength={60} />
             <div className="flex gap-3">
-              <Button variant="secondary" onClick={tray.clear} disabled={saving}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  tray.clear();
+                  resetOccasion();
+                }}
+                disabled={saving}
+              >
                 Vaciar
               </Button>
               <Button type="submit" className="flex-1" disabled={saving}>
@@ -108,9 +151,9 @@ export function OutfitTrayDrawer() {
             {visibleResult && (
               <p role={visibleResult.kind === "error" ? "alert" : "status"} className={visibleResult.kind === "error" ? "text-sm text-danger" : "text-sm text-success"}>
                 {visibleResult.text}{" "}
-                {visibleResult.kind === "saved" && (
-                  <Link href="/outfits" onClick={close} className="font-semibold underline">
-                    Ver mis outfits
+                {visibleResult.kind === "saved" && visibleResult.outfitId && (
+                  <Link href={`/outfits/${visibleResult.outfitId}`} onClick={close} className="font-semibold underline">
+                    Ver el outfit
                   </Link>
                 )}
               </p>
@@ -124,7 +167,7 @@ export function OutfitTrayDrawer() {
                 tryOn.open({
                   outfitId: visibleResult.outfitId,
                   items: tray.items,
-                  formality: null,
+                  formality: visibleResult.formality ?? null,
                   title: visibleResult.title ?? defaultOutfitTitle(today),
                   source: "charola",
                 });
@@ -153,7 +196,7 @@ export function OutfitTrayDrawer() {
         <div className="flex flex-col gap-4">
           <ul className="divide-y divide-line">
             {rows.map(({ slot, id }) => {
-              const garment = byId?.get(id);
+              const garment = byId.get(id);
               return (
                 <li key={id} className="flex items-center gap-3 py-3">
                   <div className="relative h-20 w-15 shrink-0 overflow-hidden bg-surface">
@@ -175,7 +218,10 @@ export function OutfitTrayDrawer() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => tray.remove(id)}
+                    onClick={() => {
+                      tray.remove(id);
+                      if (rows.length === 1) resetOccasion();
+                    }}
                     aria-label={`Quitar ${garment?.name ?? "prenda"} de la charola`}
                     className="p-2 hover:bg-surface"
                   >
@@ -200,6 +246,15 @@ export function OutfitTrayDrawer() {
               ))}
             </div>
           )}
+          <OutfitAnalysis
+            items={tray.items}
+            formality={formality}
+            season={season}
+            onFormalityChange={setFormality}
+            onSeasonChange={setSeason}
+            review={review}
+            onReview={setReview}
+          />
         </div>
       )}
     </Sheet>

@@ -136,7 +136,7 @@ export function ProbadorView() {
                   </p>
                   {record.bodyFormality && <p className="text-xs text-muted">Foto {FORMALITY_LABELS[record.bodyFormality]}</p>}
                   {record.outfitId && (
-                    <Link href="/outfits" className="text-xs font-semibold underline">
+                    <Link href={`/outfits/${record.outfitId}`} className="text-xs font-semibold underline">
                       Ver el outfit
                     </Link>
                   )}

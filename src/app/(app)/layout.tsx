@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { AuthGate } from "@/components/auth/auth-gate";
+import { OutfitTrayDrawer } from "@/components/outfit/outfit-tray-drawer";
 import { OnboardingGuard } from "@/components/profile/onboarding-guard";
 import { BottomNav, BottomNavFallback } from "@/components/store/bottom-nav";
 import { StoreHeader } from "@/components/store/store-header";
@@ -14,7 +15,8 @@ import { TryOnProvider } from "@/lib/store/try-on";
  * Secciones privadas. El header y la barra inferior se prerenderizan;
  * el contenido del usuario se resuelve en el navegador detrás de <Suspense>.
  * Las prendas, la charola y la cabina de prueba envuelven también al header
- * (contadores y botón "Probármelo" de la charola).
+ * (contadores y botón de la charola). Los cajones modales (charola y cabina de prueba)
+ * se dibujan dentro del perfil: usan las fotos de cuerpo completo y los colores que te gustan.
  */
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
@@ -27,7 +29,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               <AuthGate>
                 <ProfileProvider>
                   <OnboardingGuard>{children}</OnboardingGuard>
-                  {/* La cabina de prueba necesita el perfil (fotos de cuerpo completo). */}
+                  <OutfitTrayDrawer />
                   <TryOnBooth />
                 </ProfileProvider>
               </AuthGate>

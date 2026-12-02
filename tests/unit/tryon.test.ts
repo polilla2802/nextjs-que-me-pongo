@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   estimateTryOnCredits,
-  latestTryOnByOutfit,
+  groupTryOnsByOutfit,
   monthlySpend,
   optionalTryOnSlots,
   parseTryOn,
+  tryOnMatchesOutfit,
   tryOnSequence,
   tryOnStatusRequestSchema,
   tryOnStepRequestSchema,
@@ -51,18 +52,30 @@ describe("orden y costo del try-on", () => {
     expect(parseTryOn("x", { title: "sin imagen" })).toBeNull();
   });
 
-  it("cada outfit muestra su try-on más reciente y cuántos tiene", () => {
+  it("agrupa los try-ons por outfit, del más nuevo al más viejo", () => {
     const image = { path: "p", url: "u", thumbPath: "tp", thumbUrl: "tu" };
     const records = [
-      parseTryOn("nuevo", { outfitId: "o1", image, createdAt: { toDate: () => new Date(2026, 11, 2) } })!,
       parseTryOn("viejo", { outfitId: "o1", image, createdAt: { toDate: () => new Date(2026, 11, 1) } })!,
+      parseTryOn("nuevo", { outfitId: "o1", image, createdAt: { toDate: () => new Date(2026, 11, 2) } })!,
       parseTryOn("otro", { outfitId: "o2", image, createdAt: { toDate: () => new Date(2026, 10, 1) } })!,
       parseTryOn("suelto", { image })!,
     ];
-    const map = latestTryOnByOutfit(records);
-    expect(map.get("o1")).toMatchObject({ latest: { id: "nuevo" }, count: 2 });
-    expect(map.get("o2")).toMatchObject({ latest: { id: "otro" }, count: 1 });
+    const map = groupTryOnsByOutfit(records);
+    expect(map.get("o1")?.map((record) => record.id)).toEqual(["nuevo", "viejo"]);
+    expect(map.get("o2")?.map((record) => record.id)).toEqual(["otro"]);
     expect(map.size).toBe(2);
+  });
+
+  it("una foto es de una versión anterior si se cambió una prenda que se probó", () => {
+    const outfit = { top: "t", bottom: "b", footwear: "f", accessories: [] };
+    // Sin calzado sigue valiendo: calzado, gorra y chamarra son opcionales al probar.
+    expect(tryOnMatchesOutfit({ garmentIds: ["t", "b"] }, outfit)).toBe(true);
+    expect(tryOnMatchesOutfit({ garmentIds: ["t", "b", "f"] }, outfit)).toBe(true);
+    // Se cambió la playera, o se quitó la chamarra que salía en la foto.
+    expect(tryOnMatchesOutfit({ garmentIds: ["t-vieja", "b"] }, outfit)).toBe(false);
+    expect(tryOnMatchesOutfit({ garmentIds: ["t", "b", "chamarra"] }, outfit)).toBe(false);
+    // Ahora es vestido: la base actual no se probó.
+    expect(tryOnMatchesOutfit({ garmentIds: [] }, { onepiece: "v", accessories: [] })).toBe(false);
   });
 
   it("la petición acepta la foto o el resultado anterior, y rechaza imágenes raras", () => {

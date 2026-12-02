@@ -8,16 +8,19 @@ import {
   doc,
   onSnapshot,
   serverTimestamp,
+  updateDoc,
   writeBatch,
   type CollectionReference,
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { getDb } from "@/lib/firebase/client";
+import type { Formality, Season } from "@/lib/schemas/enums";
 import {
   outfitGarmentIds,
   parseSavedOutfit,
   type CabinaDetails,
   type OutfitItems,
+  type OutfitReview,
   type SavedOutfit,
 } from "@/lib/schemas/outfit";
 
@@ -26,12 +29,22 @@ function outfitsCol(uid: string): CollectionReference {
 }
 
 /**
- * Guarda un outfit. Los de La Cabina llevan además para qué se pidieron y por qué funcionan.
+ * Guarda un outfit. Los de La Cabina llevan además para qué se pidieron y por qué funcionan;
+ * los armados a mano, la formalidad y temporada con que se calificaron (si se eligieron).
  * Con `wornToday` se guarda ya marcado como usado ese día (y se marcan sus prendas).
  */
 export async function saveOutfit(
   uid: string,
-  input: { title: string; items: OutfitItems; cabina?: CabinaDetails; wornToday?: string },
+  input: {
+    title: string;
+    items: OutfitItems;
+    cabina?: CabinaDetails;
+    formality?: Formality | null;
+    season?: Season | null;
+    /** Análisis del estilista hecho antes de guardar (en la charola o en La Cabina). */
+    analysis?: OutfitReview | null;
+    wornToday?: string;
+  },
 ): Promise<string> {
   const db = getDb();
   const newRef = doc(outfitsCol(uid));
@@ -40,6 +53,9 @@ export async function saveOutfit(
     title: input.title,
     items: input.items,
     source: input.cabina ? "cabina" : "manual",
+    formality: input.formality ?? null,
+    season: input.season ?? null,
+    analysis: input.analysis ? storedReview(input.analysis) : null,
     ...(input.cabina ?? {}),
     favorite: false,
     wornDates: input.wornToday ? [input.wornToday] : [],
@@ -55,8 +71,36 @@ export async function saveOutfit(
   return newRef.id;
 }
 
+/** El análisis tal como se guarda: la fecha la pone el servidor de Firestore. */
+function storedReview(review: OutfitReview) {
+  return { ...review, analyzedAt: serverTimestamp() };
+}
+
+/** Guarda el análisis del estilista en un outfit (reemplaza el anterior). */
+export async function saveOutfitReview(uid: string, id: string, review: OutfitReview): Promise<void> {
+  await updateDoc(doc(outfitsCol(uid), id), { analysis: storedReview(review), updatedAt: serverTimestamp() });
+}
+
 export async function deleteOutfit(uid: string, id: string): Promise<void> {
   await deleteDoc(doc(outfitsCol(uid), id));
+}
+
+/**
+ * Cambia el nombre, las prendas o para qué es un outfit guardado.
+ * Si cambian las prendas se anota cuándo: el comentario de La Cabina y las fotos del probador
+ * anteriores quedan como "de la versión original".
+ */
+export async function updateOutfit(
+  uid: string,
+  id: string,
+  patch: { title: string; items: OutfitItems; formality: Formality | null; season: Season | null },
+  options: { itemsChanged: boolean },
+): Promise<void> {
+  await updateDoc(doc(outfitsCol(uid), id), {
+    ...patch,
+    ...(options.itemsChanged ? { itemsEditedAt: serverTimestamp() } : {}),
+    updatedAt: serverTimestamp(),
+  });
 }
 
 /**
@@ -111,4 +155,31 @@ export function useSavedOutfits(uid: string): OutfitsState {
   );
 
   return snapshot?.uid === uid ? snapshot.state : { status: "loading" };
+}
+
+export type OutfitState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  /** `outfit` es null si no existe (o se acaba de eliminar). */
+  | { status: "ready"; outfit: SavedOutfit | null };
+
+/** Un outfit guardado, en tiempo real (vista individual). */
+export function useSavedOutfit(uid: string, id: string): OutfitState {
+  const [snapshot, setSnapshot] = useState<{ key: string; state: OutfitState } | null>(null);
+  const key = `${uid}/${id}`;
+
+  useEffect(
+    () =>
+      onSnapshot(
+        doc(outfitsCol(uid), id),
+        (result) => {
+          const outfit = result.exists() ? parseSavedOutfit(result.id, result.data({ serverTimestamps: "estimate" })) : null;
+          setSnapshot({ key: `${uid}/${id}`, state: { status: "ready", outfit } });
+        },
+        () => setSnapshot({ key: `${uid}/${id}`, state: { status: "error", message: "No se pudo cargar este outfit." } }),
+      ),
+    [uid, id],
+  );
+
+  return snapshot?.key === key ? snapshot.state : { status: "loading" };
 }

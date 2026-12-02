@@ -269,6 +269,48 @@
   }
 }
 
+/* Analizador de outfits: la luz verde de la CRT, con esquinas rectas como la tienda. */
+.score-screen {
+  position: relative;
+  overflow: hidden;
+  color: var(--color-crt);
+  background: radial-gradient(ellipse at 25% 35%, #0b3a1f 0%, #04190c 70%, #020c06 100%);
+  text-shadow: 0 0 6px rgb(57 255 136 / 0.65);
+}
+.score-screen::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.28) 0 1px, transparent 1px 3px);
+  mix-blend-mode: multiply;
+}
+.score-screen[data-tone="broken"] {
+  color: #ff6b5e;
+  background: radial-gradient(ellipse at 25% 35%, #3d1010 0%, #1c0606 70%, #0d0303 100%);
+  text-shadow: 0 0 8px rgb(255 75 62 / 0.7);
+}
+/* Un barrido cada vez que cambia la calificación. */
+.score-sweep {
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 45%;
+  background: linear-gradient(180deg, transparent, rgb(57 255 136 / 0.3) 80%, rgb(160 255 200 / 0.75));
+  animation: score-sweep 900ms ease-out both;
+}
+@keyframes score-sweep {
+  from {
+    transform: translateY(-100%);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(230%);
+    opacity: 0;
+  }
+}
+
 /* Cabina de prueba: cilindro naranja con borde de latón y tubos de neón cian. */
 .booth {
   position: relative;
@@ -376,7 +418,8 @@
   .crt-sweep {
     animation: none;
   }
-  .crt-sweep {
+  .crt-sweep,
+  .score-sweep {
     display: none;
   }
   .materialize,

@@ -9,6 +9,8 @@ import { ApiError } from "./http";
 export const CLAUDE_TAG_MODEL = process.env.CLAUDE_TAG_MODEL || "claude-haiku-5-5";
 /** Armar outfits y sugerir compras: necesita razonar sobre estilo y combinaciones. */
 export const CLAUDE_SUGGEST_MODEL = process.env.CLAUDE_SUGGEST_MODEL || "claude-sonnet-5-5";
+/** Analizar un outfit (el estilista): calificación con las reglas de moda, por qué funciona y cómo mejorarlo. */
+export const CLAUDE_ANALYSIS_MODEL = process.env.CLAUDE_ANALYSIS_MODEL || "claude-sonnet-5-5";
 
 type Prices = { input: number; output: number; cacheWrite: number; cacheRead: number };
 

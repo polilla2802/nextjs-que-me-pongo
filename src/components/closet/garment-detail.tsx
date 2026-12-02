@@ -7,6 +7,7 @@ import { useLayoutEffect, useState, type ReactNode } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DetailSkeleton } from "@/components/ui/skeletons";
 import { ImagePrepError, prepareGarmentImage } from "@/lib/client/image";
 import { useToday } from "@/lib/client/use-today";
 import { costPerUse, isNewGarment, lastWornDate, timesWorn, wornOn } from "@/lib/closet/stats";
@@ -85,20 +86,6 @@ export function GarmentDetail() {
     );
   }
   return <GarmentDetailView key={garment.id} garment={garment} onDeleting={setDeletingId} />;
-}
-
-export function DetailSkeleton() {
-  return (
-    <div aria-busy="true" aria-label="Cargando" className="grid gap-6 md:grid-cols-2 md:gap-10">
-      <div className="skeleton aspect-3/4 w-full" />
-      <div className="flex flex-col gap-3">
-        <div className="skeleton h-4 w-32" />
-        <div className="skeleton h-8 w-3/4" />
-        <div className="skeleton h-10 w-full" />
-        <div className="skeleton h-32 w-full" />
-      </div>
-    </div>
-  );
 }
 
 type Message = { kind: "error" | "success"; text: string };

@@ -15,7 +15,7 @@ import {
   UNDERTONES,
 } from "./enums";
 import { GARMENT_FITS, PATTERNS, PRINT_PLACEMENTS, type GarmentTags } from "./garment";
-import type { MissingPiece, SuggestedOutfit } from "./outfit";
+import { MAX_ACCESSORIES, type MissingPiece, type OutfitReviewData, type SuggestedOutfit } from "./outfit";
 
 /** Contratos de los endpoints /api/ai/*, compartidos entre cliente y servidor. */
 
@@ -108,6 +108,38 @@ export type OutfitsResponse = {
   /** Costo aproximado de esta generación en dólares. */
   estimatedUSD: number | null;
 };
+
+// ── Análisis de un outfit ───────────────────────────────────────────────────
+
+const slotIdSchema = z.string().min(1).max(64).optional();
+
+/** Prendas del outfit por lugar (ids del catálogo). */
+export const outfitItemsRequestSchema = z.object({
+  headwear: slotIdSchema,
+  outerwear: slotIdSchema,
+  top: slotIdSchema,
+  onepiece: slotIdSchema,
+  bottom: slotIdSchema,
+  footwear: slotIdSchema,
+  accessories: z.array(z.string().min(1).max(64)).max(MAX_ACCESSORIES),
+});
+
+export const outfitReviewRequestSchema = z.object({
+  items: outfitItemsRequestSchema,
+  /** Para qué formalidad y temporada se califica. */
+  formality: z.enum(FORMALITIES),
+  season: z.enum(SEASONS).nullable(),
+  occasion: z.enum(OCCASIONS).nullable(),
+  today: z.string().regex(DATE_KEY_PATTERN),
+  profile: aiProfileSchema,
+  /** El clóset (fichas de texto, sin fotos), con las prendas del outfit aunque estén archivadas. */
+  catalog: z
+    .array(aiCatalogItemSchema)
+    .min(1, "Tu clóset está vacío")
+    .max(MAX_CATALOG_SIZE, `El análisis trabaja con hasta ${MAX_CATALOG_SIZE} prendas`),
+});
+export type OutfitReviewRequest = z.infer<typeof outfitReviewRequestSchema>;
+export type OutfitReviewResponse = { review: OutfitReviewData };
 
 export const API_ERROR_CODES = [
   "UNAUTHENTICATED",

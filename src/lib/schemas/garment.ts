@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DATE_KEY_PATTERN } from "@/lib/dates";
+import { timestampToDate } from "./common";
 import {
   COLOR_FAMILIES,
   FORMALITIES,
@@ -304,15 +305,6 @@ function knownValues<T extends string>(values: ReadonlyArray<T>) {
     .catch([])
     .transform((list) => [...new Set(list.filter((item): item is T => values.includes(item as T)))]);
 }
-
-/** Timestamp de Firestore (o cualquier objeto con toDate) → Date; null si falta. */
-export const timestampToDate = z.unknown().optional().transform((value): Date | null => {
-  if (value && typeof value === "object" && "toDate" in value && typeof value.toDate === "function") {
-    const date: unknown = value.toDate();
-    return date instanceof Date ? date : null;
-  }
-  return null;
-});
 
 const legacyImageSchema = z.object({
   path: z.string(),
