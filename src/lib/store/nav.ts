@@ -24,6 +24,7 @@ export const CATEGORY_NAV: ReadonlyArray<NavLink> = [
 
 export type AppSection = "closet" | "cabina" | "outfits" | "shein" | "perfil";
 
+/** Secciones de la app: barra inferior en celular y tablet, pestañas del header en escritorio. */
 export const APP_NAV: ReadonlyArray<{ section: AppSection; label: string; href: string }> = [
   { section: "closet", label: "Clóset", href: "/closet" },
   { section: "cabina", label: "Cabina", href: "/cabina" },
@@ -31,6 +32,11 @@ export const APP_NAV: ReadonlyArray<{ section: AppSection; label: string; href: 
   { section: "shein", label: "SHEIN", href: "/shein" },
   { section: "perfil", label: "Perfil", href: "/perfil" },
 ];
+
+/** La sección de la ruta actual (también en sus subpáginas, como /outfits/abc); null si no es una sección. */
+export function activeSection(pathname: string): AppSection | null {
+  return APP_NAV.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))?.section ?? null;
+}
 
 /** ¿El enlace de categoría coincide con la URL actual? (misma ruta y mismos parámetros) */
 export function isCategoryActive(href: string, pathname: string, search: string): boolean {

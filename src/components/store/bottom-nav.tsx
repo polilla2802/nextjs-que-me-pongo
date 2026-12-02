@@ -4,7 +4,7 @@ import { Layers, Shirt, ShoppingBag, Sparkles, User, type LucideIcon } from "luc
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/components/ui/cn";
-import { APP_NAV, type AppSection } from "@/lib/store/nav";
+import { activeSection, APP_NAV, type AppSection } from "@/lib/store/nav";
 
 const ICONS: Record<AppSection, LucideIcon> = {
   closet: Shirt,
@@ -14,16 +14,16 @@ const ICONS: Record<AppSection, LucideIcon> = {
   perfil: User,
 };
 
-function Bar({ activeHref }: { activeHref: string | null }) {
+function Bar({ active: activeKey }: { active: AppSection | null }) {
   return (
     <nav
       aria-label="Secciones"
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper md:hidden"
+      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper lg:hidden"
     >
       <ul className="grid grid-cols-5">
         {APP_NAV.map((item) => {
           const Icon = ICONS[item.section];
-          const active = activeHref === item.href;
+          const active = activeKey === item.section;
           return (
             <li key={item.href}>
               <Link
@@ -45,13 +45,11 @@ function Bar({ activeHref }: { activeHref: string | null }) {
   );
 }
 
-/** Barra inferior solo en celular. */
+/** Barra inferior en celular y tablet; en escritorio las secciones van en el header (SectionNav). */
 export function BottomNav() {
-  const pathname = usePathname();
-  const active = APP_NAV.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
-  return <Bar activeHref={active?.href ?? null} />;
+  return <Bar active={activeSection(usePathname())} />;
 }
 
 export function BottomNavFallback() {
-  return <Bar activeHref={null} />;
+  return <Bar active={null} />;
 }

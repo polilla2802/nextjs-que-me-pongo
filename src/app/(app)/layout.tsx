@@ -24,7 +24,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <OutfitTrayProvider>
         <TryOnProvider>
           <StoreHeader />
-          <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-5 md:pb-12">
+          {/* Abajo deja espacio para la barra de secciones (celular y tablet). */}
+          <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-5 lg:pb-12">
             <Suspense fallback={<PageSkeleton />}>
               <AuthGate>
                 <ProfileProvider>

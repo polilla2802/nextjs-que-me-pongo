@@ -1,13 +1,13 @@
 "use client";
 
-import { LogOut, User as UserIcon } from "lucide-react";
+import { Camera, LogOut, User as UserIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/firebase/auth-context";
 
-/** Avatar con menú: perfil y cerrar sesión. */
+/** Avatar con menú: perfil, probador y cerrar sesión. */
 export function UserMenu() {
   const { user, signOut } = useAuth();
   const router = useRouter();
@@ -59,6 +59,13 @@ export function UserMenu() {
                 className="flex items-center gap-2 px-3 py-2.5 text-sm hover:bg-surface"
               >
                 <UserIcon className="size-4" /> Mi perfil
+              </Link>
+              <Link
+                href="/probador"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2 px-3 py-2.5 text-sm hover:bg-surface"
+              >
+                <Camera className="size-4" /> Probador (fotos con IA)
               </Link>
               <button
                 type="button"

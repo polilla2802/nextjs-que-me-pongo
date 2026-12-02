@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { isCategoryActive } from "@/lib/store/nav";
+import { activeSection, isCategoryActive } from "@/lib/store/nav";
+
+describe("activeSection", () => {
+  it("marca la sección en su página y en sus subpáginas", () => {
+    expect(activeSection("/outfits")).toBe("outfits");
+    expect(activeSection("/outfits/abc123")).toBe("outfits");
+    expect(activeSection("/closet/nueva")).toBe("closet");
+    expect(activeSection("/perfil")).toBe("perfil");
+  });
+
+  it("no confunde rutas que solo empiezan igual ni marca páginas que no son sección", () => {
+    expect(activeSection("/closets")).toBeNull();
+    expect(activeSection("/probador")).toBeNull();
+    expect(activeSection("/")).toBeNull();
+  });
+});
 
 describe("isCategoryActive", () => {
   it("'Todo' solo está activo sin filtros", () => {
