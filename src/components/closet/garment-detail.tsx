@@ -347,10 +347,11 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
               />
             </fieldset>
             <StatusMessage message={message} />
-            <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
+            <div className="flex flex-wrap-reverse items-center justify-between gap-3 border-t border-line pt-4">
               <Button
                 variant="ghost"
                 disabled={busy}
+                className="max-sm:w-full"
                 onClick={() => {
                   setEditing(null);
                   setErrors({});
@@ -359,7 +360,7 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
               >
                 Cancelar
               </Button>
-              <Button type="submit" size="lg" disabled={busy}>
+              <Button type="submit" size="lg" disabled={busy} className="max-sm:w-full">
                 {busy ? "Guardando…" : "Guardar cambios"}
               </Button>
             </div>
@@ -370,7 +371,7 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">
                 {GARMENT_TYPE_NAMES[garment.type]} · {FORMALITY_LABELS[garment.formality]}
               </p>
-              <h1 className="mt-1 font-display text-2xl font-extrabold uppercase tracking-wide md:text-3xl">{garment.name}</h1>
+              <h1 className="mt-1 font-display text-xl font-extrabold uppercase tracking-wide sm:text-2xl md:text-3xl">{garment.name}</h1>
             </div>
 
             {garment.priceMXN != null && (

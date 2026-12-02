@@ -3,7 +3,7 @@
 import { Check, ImagePlus, Trash2, UserRound } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
-import { Button, buttonClasses } from "@/components/ui/button";
+import { buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { ImagePrepError, prepareBodyPhoto } from "@/lib/client/image";
 import { describeSaveError } from "@/lib/data/garments";
@@ -188,6 +188,18 @@ function PhotoSlot({ formality, photo, busyText, disabled, confirming, onPick, o
             <span className="scan-line" />
           </div>
         )}
+        {/* Quitar va sobre la foto: dos botones lado a lado no caben en celulares angostos. */}
+        {photo && !confirming && (
+          <button
+            type="button"
+            onClick={onAskRemove}
+            disabled={disabled}
+            aria-label={`Quitar la foto ${label}`}
+            className="absolute right-1.5 top-1.5 flex size-8 items-center justify-center rounded-full bg-paper/90 text-danger shadow-sm hover:bg-paper disabled:opacity-40"
+          >
+            <Trash2 className="size-4" />
+          </button>
+        )}
       </div>
       <p className="text-[11px] leading-snug text-muted">{busyText ?? SLOT_HINTS[formality]}</p>
 
@@ -202,23 +214,16 @@ function PhotoSlot({ formality, photo, busyText, disabled, confirming, onPick, o
           </button>
         </div>
       ) : (
-        <div className="flex items-center gap-2">
-          <label
-            className={buttonClasses({
-              variant: photo ? "secondary" : "primary",
-              size: "sm",
-              className: cn("flex-1", PICKER, disabled && "pointer-events-none opacity-40"),
-            })}
-          >
-            <ImagePlus className="size-3.5" /> {photo ? "Cambiar" : "Subir"}
-            <input type="file" accept="image/*" onChange={onPick} disabled={disabled} aria-label={`Subir foto ${label}`} className="sr-only" />
-          </label>
-          {photo && (
-            <Button size="sm" variant="ghost" onClick={onAskRemove} disabled={disabled} aria-label={`Quitar la foto ${label}`} className="px-2 text-danger">
-              <Trash2 className="size-3.5" />
-            </Button>
-          )}
-        </div>
+        <label
+          className={buttonClasses({
+            variant: photo ? "secondary" : "primary",
+            size: "sm",
+            className: cn("w-full", PICKER, disabled && "pointer-events-none opacity-40"),
+          })}
+        >
+          <ImagePlus className="size-3.5" /> {photo ? "Cambiar" : "Subir"}
+          <input type="file" accept="image/*" onChange={onPick} disabled={disabled} aria-label={`Subir foto ${label}`} className="sr-only" />
+        </label>
       )}
     </li>
   );

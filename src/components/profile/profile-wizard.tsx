@@ -109,7 +109,8 @@ export function ProfileWizard() {
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
+    // w-full: dentro de un contenedor flex, sin él el formulario toma el ancho de las pestañas y se sale en celular.
+    <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-6">
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">
           {editing ? "Mi perfil" : `Paso ${step + 1} de ${ONBOARDING_STEPS.length}`}
@@ -167,15 +168,14 @@ export function ProfileWizard() {
         </p>
       )}
 
-      <div className="flex items-center justify-between gap-3">
-        {!editing && step > 0 ? (
-          <Button variant="secondary" onClick={() => setStep(step - 1)} disabled={saving}>
+      {/* En celular los botones van a todo el ancho, el principal arriba. */}
+      <div className="flex flex-wrap-reverse items-center gap-3">
+        {!editing && step > 0 && (
+          <Button variant="secondary" onClick={() => setStep(step - 1)} disabled={saving} className="max-sm:w-full">
             Atrás
           </Button>
-        ) : (
-          <span />
         )}
-        <Button onClick={submitStep} disabled={saving} size="lg">
+        <Button onClick={submitStep} disabled={saving} size="lg" className="ml-auto max-sm:w-full">
           {saving ? "Guardando…" : editing ? "Guardar cambios" : isLast ? "Entrar a mi clóset" : "Siguiente"}
         </Button>
       </div>

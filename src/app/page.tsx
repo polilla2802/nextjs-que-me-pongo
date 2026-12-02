@@ -28,7 +28,7 @@ export default function Home() {
       <header className="border-b border-line">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
           <Wordmark className="text-lg md:text-2xl" />
-          <span className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">Beta personal</span>
+          <span className="hidden text-xs font-semibold uppercase tracking-[0.2em] text-muted min-[380px]:inline">Beta personal</span>
         </div>
       </header>
 
@@ -76,10 +76,10 @@ function CabinaTeaser() {
   return (
     <div
       aria-hidden
-      className="relative mx-auto flex w-full max-w-md items-end justify-center gap-5 overflow-hidden bg-[radial-gradient(circle_at_30%_20%,#9db4ea_0%,#6c8fd6_45%,#3c5596_100%)] px-6 pb-8 pt-10"
+      className="relative mx-auto flex w-full max-w-md items-end justify-center gap-3 overflow-hidden sm:gap-5 bg-[radial-gradient(circle_at_30%_20%,#9db4ea_0%,#6c8fd6_45%,#3c5596_100%)] px-4 pb-8 pt-10 sm:px-6"
     >
       {/* Tablero */}
-      <div className="flex w-40 flex-col gap-1.5 border-4 border-[#6b4423] bg-[repeating-linear-gradient(90deg,#8a5a2b_0px,#9c6a35_6px,#8a5a2b_12px)] p-2.5 shadow-xl">
+      <div className="flex w-32 shrink-0 flex-col gap-1.5 border-4 sm:w-40 border-[#6b4423] bg-[repeating-linear-gradient(90deg,#8a5a2b_0px,#9c6a35_6px,#8a5a2b_12px)] p-2.5 shadow-xl">
         <div className="bg-[linear-gradient(180deg,#e8d29b,#c9a15b)] px-2 py-1 text-center font-serif text-[11px] italic text-[#3a2a12]">
           La Cabina
         </div>
@@ -94,7 +94,7 @@ function CabinaTeaser() {
       </div>
 
       {/* Cilindro */}
-      <div className="relative h-64 w-36">
+      <div className="relative h-56 w-28 shrink-0 sm:h-64 sm:w-36">
         <div className="absolute inset-x-0 top-0 h-5 rounded-t-[50%] border-2 border-brass bg-[#c8492b]" />
         <div className="absolute inset-x-0 top-3 bottom-4 border-x-4 border-brass bg-[linear-gradient(90deg,#9b3420,#e8552d_40%,#f07a52_55%,#b53d24)]">
           <div className="absolute inset-x-6 top-6 bottom-4 border-2 border-brass bg-[linear-gradient(180deg,#f5f1ea,#dfe9f7)]">
@@ -102,11 +102,10 @@ function CabinaTeaser() {
           </div>
         </div>
         <div className="absolute inset-x-[-10px] bottom-0 h-6 rounded-[50%] border-2 border-brass bg-[#b8904c]" />
-        {[-14, 132].map((left) => (
+        {["-left-3.5", "-right-3.5"].map((side) => (
           <span
-            key={left}
-            className="absolute top-2 bottom-3 w-2.5 rounded-full bg-neon shadow-[0_0_14px_4px_#2ee6f0aa] motion-safe:animate-pulse"
-            style={{ left }}
+            key={side}
+            className={`absolute top-2 bottom-3 w-2.5 rounded-full bg-neon shadow-[0_0_14px_4px_#2ee6f0aa] motion-safe:animate-pulse ${side}`}
           />
         ))}
       </div>

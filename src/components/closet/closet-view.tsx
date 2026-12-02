@@ -162,12 +162,12 @@ export function ClosetView() {
               <p className="hidden text-sm text-muted sm:block" aria-live="polite">
                 {pluralize(visible.length, "prenda", "prendas")}
               </p>
-              <label className="ml-auto flex items-center gap-2 text-sm">
+              <label className="ml-auto flex min-w-0 items-center gap-2 text-sm">
                 <span className="text-muted max-sm:sr-only">Ordenar por</span>
                 <select
                   value={filters.orden}
                   onChange={(event) => navigate({ ...filters, orden: event.target.value as SortKey })}
-                  className="h-10 border border-line bg-paper px-2 text-sm focus:border-ink focus:outline-none"
+                  className="h-10 min-w-0 max-w-44 border border-line bg-paper px-2 text-sm focus:border-ink focus:outline-none sm:max-w-none"
                 >
                   {SORT_KEYS.map((key) => (
                     <option key={key} value={key}>

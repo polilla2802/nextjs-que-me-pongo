@@ -701,11 +701,11 @@ function DraftReview({
                 {draft.note}
               </p>
             )}
-            <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
-              <Button variant="ghost" onClick={onDiscard} disabled={saving}>
+            <div className="flex flex-wrap-reverse items-center justify-between gap-3 border-t border-line pt-4">
+              <Button variant="ghost" onClick={onDiscard} disabled={saving} className="max-sm:w-full">
                 Descartar
               </Button>
-              <Button type="submit" size="lg" disabled={saving || preparingCount > 0}>
+              <Button type="submit" size="lg" disabled={saving || preparingCount > 0} className="max-sm:w-full">
                 {saving ? "Guardando…" : `Guardar prenda${ready.length > 1 ? ` (${ready.length} fotos)` : ""}`}
               </Button>
             </div>

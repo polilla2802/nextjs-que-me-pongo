@@ -128,7 +128,7 @@ export function OutfitResults({
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">La cabina te propone</p>
           <p className="mt-1 text-sm text-muted">{summary}</p>
         </div>
-        <div role="tablist" aria-label="Opciones" className="flex gap-2">
+        <div role="tablist" aria-label="Opciones" className="flex flex-wrap gap-2">
           {response.outfits.map((item, position) => (
             <button
               key={`${generation}-${position}`}
@@ -231,7 +231,8 @@ export function OutfitResults({
         </div>
       </article>
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+      {/* En celular los candados van arriba y "Otra opción" a todo el ancho abajo. */}
+      <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm">
           {lockedGarments.length > 0 ? (
             <>
@@ -255,7 +256,7 @@ export function OutfitResults({
             <span className="text-muted">Pon candado a las prendas que quieras conservar y pide otra opción.</span>
           )}
         </div>
-        <Button onClick={onRegenerate} disabled={loading}>
+        <Button onClick={onRegenerate} disabled={loading} className="max-sm:w-full">
           <RefreshCw className={cn("size-4", loading && "animate-spin motion-reduce:animate-none")} />
           {loading ? "Buscando…" : "Otra opción"}
         </Button>

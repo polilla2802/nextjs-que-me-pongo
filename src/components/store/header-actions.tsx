@@ -28,7 +28,7 @@ export function HeaderActions() {
 
   return (
     <>
-      <nav aria-label="Atajos" className="ml-auto flex items-center gap-4">
+      <nav aria-label="Atajos" className="ml-auto flex shrink-0 items-center gap-3 md:gap-4">
         <Link
           href="/closet?estado=favoritas"
           aria-label={favorites ? `Favoritas (${favorites})` : "Favoritas"}

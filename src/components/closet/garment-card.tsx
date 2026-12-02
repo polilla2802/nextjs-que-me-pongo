@@ -95,7 +95,7 @@ export function GarmentCard({ garment, today, isTopWorn, inTray, onToggleTray, o
 
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <Link href={href} className="line-clamp-1 text-sm hover:underline">
+          <Link href={href} className="line-clamp-2 text-sm leading-snug hover:underline sm:line-clamp-1">
             {garment.name}
           </Link>
           <p className="text-xs text-muted">{describeTimesWorn(garment)}</p>

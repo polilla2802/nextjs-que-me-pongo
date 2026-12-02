@@ -9,9 +9,9 @@ import { HeaderSearch, HeaderSearchFallback } from "./header-search";
 export function StoreHeader() {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 pt-3 md:py-4">
+      <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 pt-3 md:gap-6 md:py-4">
         <Link href="/closet" className="shrink-0" aria-label="Ir a mi clóset">
-          <Wordmark className="text-base md:text-2xl" />
+          <Wordmark className="text-[15px] min-[380px]:text-base md:text-2xl" />
         </Link>
         <div className="hidden flex-1 justify-center md:flex">
           <Suspense fallback={<HeaderSearchFallback />}>

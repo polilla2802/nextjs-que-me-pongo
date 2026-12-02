@@ -22,7 +22,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="es-MX"
       className={`${geistSans.variable} ${geistMono.variable} ${montserrat.variable} ${playfair.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      {/* overflow-x-clip: red de seguridad para que nada ensanche la página en celular (no rompe el header sticky). */}
+      <body className="min-h-full flex flex-col overflow-x-clip">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

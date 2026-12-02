@@ -27,7 +27,7 @@ function CombinationCounter({ value, rolling }: { value: number; rolling: boolea
 
   const shown = rolling ? spinning : value;
   return (
-    <p className="crt-counter flex items-baseline justify-between gap-2 border-t border-crt/25 pt-2 font-mono">
+    <p className="crt-counter flex flex-wrap items-baseline justify-between gap-x-2 border-t border-crt/25 pt-2 font-mono">
       <span className="text-lg font-bold sm:text-xl">{shown.toLocaleString("es-MX")}</span>
       <span className="text-[10px] uppercase tracking-widest">combinaciones</span>
     </p>
@@ -37,8 +37,8 @@ function CombinationCounter({ value, rolling }: { value: number; rolling: boolea
 function Readout({ label, value }: { label: string; value: string | undefined }) {
   return (
     <div className="flex items-baseline justify-between gap-2 border-b border-crt/15 pb-1">
-      <dt className="opacity-70">{label}</dt>
-      <dd className="text-right font-bold">{value || "—"}</dd>
+      <dt className="shrink-0 opacity-70">{label}</dt>
+      <dd className="min-w-0 break-words text-right font-bold">{value || "—"}</dd>
     </div>
   );
 }
@@ -54,8 +54,9 @@ export function CrtScreen({ profile, phase, status, combinations }: Props) {
           <span>{phase === "loading" ? "● Analizando" : "● En línea"}</span>
         </div>
 
-        <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-center gap-3">
-          <div className="relative h-56 overflow-hidden sm:h-64">
+        {/* En celulares angostos la silueta va arriba y las lecturas debajo, para que no se partan las palabras. */}
+        <div className="grid grid-cols-1 items-center gap-3 min-[400px]:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+          <div className="relative h-48 overflow-hidden min-[400px]:h-56 sm:h-64">
             <BodySilhouette profile={profile} />
             {phase === "loading" && <div aria-hidden className="crt-sweep" />}
           </div>
