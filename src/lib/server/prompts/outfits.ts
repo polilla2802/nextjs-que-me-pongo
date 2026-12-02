@@ -17,6 +17,9 @@ import {
 } from "@/lib/schemas/enums";
 import { GARMENT_FIT_LABELS, PATTERN_LABELS, PRINT_PLACEMENT_LABELS } from "@/lib/schemas/garment";
 
+/** Sonnet propone más de los que se muestran; las reglas de `outfit-rules.ts` eligen los 3 mejores. */
+export const CANDIDATE_OUTFITS = 5;
+
 /** Prenda del catálogo con su id corto para el prompt ("p7"). */
 export type CatalogEntry = { alias: string; item: AiCatalogItem; category: GarmentCategory };
 
@@ -38,6 +41,11 @@ Formalidad pedida (respétala):
 - casual: playeras, sudaderas, jeans, shorts, joggers, tenis.
 Puedes mezclar con la formalidad vecina (una camisa formal en un look semi formal), nunca con la opuesta (nada de pants en un look formal).
 
+Color y estampado (se revisan en código; un outfit que los rompa se descarta):
+- Neutros (negro, blanco, gris, caqui, beige, marrón, azul marino y la mezclilla) como base.
+- Máximo un color protagonista, o dos que armonicen: análogos (vecinos en el círculo cromático, como azul y morado) o complementarios (opuestos, como azul y naranja).
+- Máximo una prenda con estampado protagonista (rayas, cuadros, floral, gráfico); el resto lisas o texturizadas.
+
 Temporada: en invierno, capas y telas abrigadoras; en verano, prendas ligeras y nada de abrigos. Las prendas sin temporada sirven todo el año.
 
 Ocasión: cita (cuidado pero relajado), trabajo (pulcro), cena, fiesta (con un detalle llamativo), viaje (cómodo y práctico), deporte (deportivo) o día a día.
@@ -53,7 +61,7 @@ Variedad y rotación:
 - Las prendas con candado van en TODOS los outfits. Las prendas marcadas para no usar no se usan.
 - No repitas ninguno de los outfits que ya vio.
 
-Si el clóset no alcanza para tres outfits, arma los que puedas (aunque sea uno) y explica en note qué faltó. En missingPieces sugiere hasta 3 prendas concretas que le harían falta para esta petición; déjalo vacío si no falta nada.
+Si el clóset no alcanza para todos los outfits pedidos, arma los que puedas (aunque sea uno) y explica en note qué faltó. En missingPieces sugiere hasta 3 prendas concretas que le harían falta para esta petición; déjalo vacío si no falta nada.
 
 Textos, en español de México y tuteando:
 - title: nombre corto con gracia, máximo 5 palabras.
@@ -153,6 +161,6 @@ export function formatRequest(
   if (extras.previous.length) {
     lines.push(`- Outfits que ya vio (no los repitas): ${extras.previous.map((aliases) => `[${aliases.join(", ")}]`).join("; ")}`);
   }
-  lines.push("", "Arma 3 outfits distintos.");
+  lines.push("", `Arma ${CANDIDATE_OUTFITS} outfits distintos.`);
   return lines.join("\n");
 }

@@ -4,7 +4,8 @@ import { GARMENT_TYPES } from "@/lib/schemas/enums";
 import { aiOutfitsSchema } from "@/lib/schemas/outfit";
 import { CLAUDE_SUGGEST_MODEL, parseWithClaude } from "./anthropic";
 import { ApiError } from "./http";
-import { sanitizeOutfits } from "./outfit-validation";
+import { prefilterCatalog, scoreOutfit } from "./outfit-rules";
+import { MAX_SUGGESTED_OUTFITS, sanitizeOutfits } from "./outfit-validation";
 import { formatProfileAndCatalog, formatRequest, OUTFITS_SYSTEM, type CatalogEntry } from "./prompts/outfits";
 
 /** Ids cortos ("p1", "p2"…) en orden estable por id: menos tokens, menos errores y caché estable. */
@@ -16,7 +17,9 @@ export function buildCatalogEntries(catalog: OutfitsRequest["catalog"]): Catalog
 
 /** Arma hasta 3 outfits con la ropa de la persona (Claude Sonnet, solo texto: sin fotos). */
 export async function suggestOutfits(input: OutfitsRequest): Promise<OutfitsResponse> {
-  const entries = buildCatalogEntries(input.catalog);
+  // Los alias se asignan con el clóset completo y luego se filtra: así un alias siempre es la misma prenda.
+  const allEntries = buildCatalogEntries(input.catalog);
+  const entries = prefilterCatalog(allEntries, input, new Set(input.lockedIds));
   const hasBase =
     entries.some((entry) => entry.category === "onepiece") ||
     (entries.some((entry) => entry.category === "top") && entries.some((entry) => entry.category === "bottom"));
@@ -59,12 +62,26 @@ export async function suggestOutfits(input: OutfitsRequest): Promise<OutfitsResp
     `[claude] outfits ${usage.model} in=${usage.inputTokens} out=${usage.outputTokens} cache=${usage.cacheReadTokens}/${usage.cacheWriteTokens} ≈ US$${usage.estimatedUSD?.toFixed(4) ?? "?"}`,
   );
 
-  const result = sanitizeOutfits(data, {
+  const sanitized = sanitizeOutfits(data, {
     byAlias,
     locked,
     avoidIds: new Set(avoid.map((entry) => entry.item.id)),
     previousSignatures: new Set(previous.map((outfit) => outfit.map((entry) => entry.item.id).sort().join(","))),
+    limit: Number.POSITIVE_INFINITY,
   });
+  // Capa 1: descarta los que rompen reglas duras y se queda con los de mejor puntaje.
+  // Si ninguno pasa, se muestran los de Sonnet tal cual (mejor algo que nada).
+  const scored = sanitized.outfits
+    .map((outfit) => ({ outfit, check: scoreOutfit(outfit.items, byId, input) }))
+    .sort((a, b) => b.check.score - a.check.score);
+  for (const { outfit, check } of scored) {
+    if (!check.ok) console.info(`[rules] descartado "${outfit.title}": ${check.broken.join(", ")}`);
+  }
+  const passing = scored.filter(({ check }) => check.ok);
+  const result = {
+    ...sanitized,
+    outfits: (passing.length ? passing : scored).slice(0, MAX_SUGGESTED_OUTFITS).map(({ outfit }) => outfit),
+  };
   if (!result.outfits.length) {
     throw new ApiError(
       502,
