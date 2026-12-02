@@ -57,6 +57,7 @@ import { garmentReviewMatches } from "@/lib/schemas/garment-review";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
 import { GarmentAnalysis } from "./garment-analysis";
 import { GarmentForm, toFieldErrors, type GarmentFormErrors } from "./garment-form";
+import { SimilarGarments } from "./similar-garments";
 import { AddPhotoTile, PhotoGallery, PhotoTools } from "./photo-gallery";
 
 /** Detalle de una prenda: foto, uso, ficha, acciones y edición. */
@@ -480,6 +481,8 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
                 )
               }
             />
+
+            <SimilarGarments garment={garment} />
 
             <StatusMessage message={message} />
 

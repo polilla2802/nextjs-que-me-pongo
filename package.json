@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
+    "@huggingface/transformers": "^4.3.2",
     "browser-image-compression": "^2.0.2",
     "fashn": "^0.15.0",
     "firebase": "^13.4.0",

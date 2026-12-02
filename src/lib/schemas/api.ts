@@ -96,6 +96,8 @@ export const outfitsRequestSchema = z.object({
   avoidIds: z.array(z.string().max(64)).max(200),
   /** Outfits que ya vio (ids de prendas), para no repetirlos al volver a generar. */
   previous: z.array(z.array(z.string().max(64)).max(12)).max(12),
+  /** Prendas más afines a la petición por su huella de estilo (FashionSigLIP), de más a menos. Opcional. */
+  affinity: z.array(z.string().min(1).max(64)).max(80).optional(),
   profile: aiProfileSchema,
   catalog: z
     .array(aiCatalogItemSchema)
@@ -160,6 +162,18 @@ export const garmentReviewRequestSchema = z.object({
 });
 export type GarmentReviewRequest = z.infer<typeof garmentReviewRequestSchema>;
 export type GarmentReviewResponse = { review: GarmentReviewData };
+
+// ── Huellas de estilo (FashionSigLIP) ───────────────────────────────────────
+
+export const embeddingRequestSchema = z.discriminatedUnion("kind", [
+  /** La foto principal de una prenda, en el Storage de la persona. */
+  z.object({ kind: z.literal("image"), url: z.string().url().max(2048) }),
+  /** Una búsqueda en español ("algo elegante para una cena"). */
+  z.object({ kind: z.literal("text"), text: z.string().trim().min(1, "Escribe qué buscas").max(200, "La búsqueda es demasiado larga") }),
+]);
+export type EmbeddingRequest = z.infer<typeof embeddingRequestSchema>;
+/** `vector` va en base64 (int8 normalizado); `query` es la búsqueda en inglés que se usó (solo en texto). */
+export type EmbeddingResponse = { version: string; vector: string; query: string | null };
 
 export const API_ERROR_CODES = [
   "UNAUTHENTICATED",

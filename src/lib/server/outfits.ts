@@ -38,6 +38,8 @@ export async function suggestOutfits(input: OutfitsRequest): Promise<OutfitsResp
   const locked = pick(input.lockedIds);
   const avoid = pick(input.avoidIds).filter((entry) => !locked.includes(entry));
   const previous = input.previous.map((ids) => pick(ids)).filter((outfit) => outfit.length > 0);
+  // Las afines por huella de estilo (FashionSigLIP) que pasaron el prefiltro y no están marcadas para no usarse.
+  const affine = pick(input.affinity ?? []).filter((entry) => !avoid.includes(entry));
 
   const { data, usage } = await parseWithClaude({
     model: CLAUDE_SUGGEST_MODEL,
@@ -54,6 +56,7 @@ export async function suggestOutfits(input: OutfitsRequest): Promise<OutfitsResp
           locked,
           avoid,
           previous: previous.map((outfit) => outfit.map((entry) => entry.alias)),
+          affine,
         }),
       },
     ],

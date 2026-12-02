@@ -13,6 +13,7 @@ import {
   type DocumentReference,
 } from "firebase/firestore";
 import type { PreparedImage } from "@/lib/client/image";
+import type { StoredEmbedding } from "@/lib/embeddings";
 import { getDb } from "@/lib/firebase/client";
 import { GARMENT_TYPES } from "@/lib/schemas/enums";
 import { deletePaths, newFileId, uploadJpeg } from "./storage";
@@ -97,6 +98,11 @@ export async function updateGarmentFields(uid: string, id: string, fields: Garme
     category: GARMENT_TYPES[fields.type],
     updatedAt: serverTimestamp(),
   });
+}
+
+/** Guarda la huella de estilo de la prenda (sin tocar `updatedAt`: no es un cambio de la persona). */
+export async function saveGarmentEmbedding(uid: string, id: string, embedding: StoredEmbedding): Promise<void> {
+  await updateDoc(garmentRef(uid, id), { embedding });
 }
 
 /** Guarda el análisis del estilista en la prenda (reemplaza el anterior); la fecha la pone Firestore. */

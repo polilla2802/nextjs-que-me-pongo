@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DATE_KEY_PATTERN } from "@/lib/dates";
+import type { StoredEmbedding } from "@/lib/embeddings";
 import { timestampToDate } from "./common";
 import {
   COLOR_FAMILIES,
@@ -285,6 +286,8 @@ export type Garment = GarmentFields & {
   updatedAt: Date | null;
   /** El último análisis del estilista (puede ser de antes de editarla: ver `garmentReviewMatches`). */
   analysis: GarmentReview | null;
+  /** Huella de estilo (FashionSigLIP) de la foto principal; null mientras no se calcula. */
+  embedding: StoredEmbedding | null;
 };
 
 export function formValuesFromGarment(garment: Garment): GarmentFormValues {
@@ -354,6 +357,10 @@ const storedGarmentSchema = z.object({
   printPlacement: z.enum(PRINT_PLACEMENTS).catch("ninguno"),
   condition: z.enum(GARMENT_CONDITIONS).nullable().catch(null),
   analysis: storedGarmentReviewSchema.nullable().catch(null),
+  embedding: z
+    .object({ version: z.string().min(1), photoId: z.string().min(1), vector: z.string().min(1).max(8192) })
+    .nullable()
+    .catch(null),
   photos: z
     .array(z.unknown())
     .catch([])

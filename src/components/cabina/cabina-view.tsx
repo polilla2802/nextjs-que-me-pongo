@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buttonClasses } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { affineIdsByCategory, describeCabinaSearch } from "@/lib/cabina/affinity";
 import { countCombinations, toAiCatalog, toAiProfile } from "@/lib/cabina/catalog";
 import { describeAiError, requestOutfits } from "@/lib/client/ai-fetch";
 import { useToday } from "@/lib/client/use-today";
+import { useEmbeddings } from "@/lib/data/embeddings-context";
 import { describeSaveError } from "@/lib/data/garments";
 import { useGarments } from "@/lib/data/garments-context";
 import { saveOutfit, saveOutfitReview, setOutfitWorn } from "@/lib/data/outfits";
@@ -39,6 +41,7 @@ export function CabinaView() {
   const tray = useOutfitTray();
   const tryOn = useTryOn();
   const today = useToday();
+  const embeddings = useEmbeddings();
 
   const [formality, setFormality] = useState<Formality | null>(null);
   const [season, setSeason] = useState<Season | null>(null);
@@ -86,6 +89,7 @@ export function CabinaView() {
     setActionError(null);
     const request: CabinaRequest = { formality, season, occasion };
     try {
+      const affinity = await affineForRequest(request);
       const response = await requestOutfits({
         ...request,
         notes: notes.trim(),
@@ -93,6 +97,7 @@ export function CabinaView() {
         lockedIds: again ? locked.filter((id) => byId.has(id)) : [],
         avoidIds: [],
         previous: again ? previous : [],
+        affinity,
         profile: toAiProfile(profile, new Date()),
         catalog: toAiCatalog(garments),
       });
@@ -106,6 +111,24 @@ export function CabinaView() {
     } catch (failure) {
       setError(describeAiError(failure));
       setPhase("error");
+    }
+  }
+
+  /**
+   * Antes de que Sonnet elija: las prendas más afines a la petición según su huella de estilo (FashionSigLIP).
+   * Si aún no hay huellas o algo falla, La Cabina funciona igual sin esta pista.
+   */
+  async function affineForRequest(request: CabinaRequest): Promise<string[] | undefined> {
+    if (embeddings.status === "unavailable" || embeddings.vectors.size < 3) return undefined;
+    try {
+      const { vector } = await embeddings.embedText(describeCabinaSearch(request, notes));
+      return affineIdsByCategory(
+        vector,
+        garments.filter((garment) => !garment.archived),
+        embeddings.vectors,
+      );
+    } catch {
+      return undefined;
     }
   }
 

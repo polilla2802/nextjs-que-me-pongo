@@ -2,6 +2,8 @@ import { getFirebaseAuth } from "@/lib/firebase/client";
 import type {
   ApiErrorBody,
   ApiErrorCode,
+  EmbeddingRequest,
+  EmbeddingResponse,
   GarmentAnalysisResponse,
   GarmentReviewRequest,
   GarmentReviewResponse,
@@ -103,6 +105,11 @@ export function requestOutfitReview(body: OutfitReviewRequest, signal?: AbortSig
 /** El estilista analiza una prenda: calificación con las reglas, por qué le favorece y outfits con su clóset. */
 export function requestGarmentReview(body: GarmentReviewRequest, signal?: AbortSignal): Promise<GarmentReviewResponse> {
   return postAi<GarmentReviewResponse>("/api/ai/garment-review", body, { signal });
+}
+
+/** Huella de estilo (FashionSigLIP) de la foto principal de una prenda o de una búsqueda en español. */
+export function requestEmbedding(body: EmbeddingRequest, signal?: AbortSignal): Promise<EmbeddingResponse> {
+  return postAi<EmbeddingResponse>("/api/ai/embeddings", body, { signal });
 }
 
 export function describeAiError(error: unknown): string {

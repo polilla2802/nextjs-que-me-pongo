@@ -1,9 +1,9 @@
 "use client";
 
-import { Plus, SearchX, Shirt, SlidersHorizontal, TriangleAlert, X } from "lucide-react";
+import { Plus, SearchX, Shirt, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { PromoBanner } from "@/components/store/promo-banner";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
@@ -28,9 +28,12 @@ import {
   type FacetKey,
   type SortKey,
 } from "@/lib/closet/filters";
+import { describeAiError } from "@/lib/client/ai-fetch";
 import { mostWornId } from "@/lib/closet/stats";
+import { useEmbeddings } from "@/lib/data/embeddings-context";
 import { setGarmentFavorite } from "@/lib/data/garments";
 import { useGarments } from "@/lib/data/garments-context";
+import { rankBySimilarity } from "@/lib/embeddings";
 import { useCurrentUser } from "@/lib/firebase/auth-context";
 import type { Garment } from "@/lib/schemas/garment";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
@@ -51,24 +54,74 @@ const QUICK_FILTERS: ReadonlyArray<{ key: FacetKey; value: string; label: string
   { key: "formalidad", value: "casual", label: "Casual" },
 ];
 
+/** Cuántas prendas muestra la búsqueda por estilo (las más parecidas a lo que se escribió). */
+const STYLE_RESULTS = 12;
+
+type StyleSearch = { q: string; vector?: Float32Array; query?: string; error?: string };
+
+/** Huella de la búsqueda escrita (el servidor la traduce al inglés para FashionSigLIP); null mientras llega. */
+function useStyleSearch(q: string, enabled: boolean): StyleSearch | null {
+  const { embedText } = useEmbeddings();
+  const [result, setResult] = useState<StyleSearch | null>(null);
+  useEffect(() => {
+    if (!enabled || !q) return;
+    let cancelled = false;
+    embedText(q).then(
+      ({ vector, query }) => {
+        if (!cancelled) setResult({ q, vector, query });
+      },
+      (error: unknown) => {
+        if (!cancelled) setResult({ q, error: describeAiError(error) });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [q, enabled, embedText]);
+  return enabled && result?.q === q ? result : null;
+}
+
 /** La tienda del clóset: filtros en la URL, conteos, orden y cuadrícula de prendas. */
 export function ClosetView() {
   const user = useCurrentUser();
   const garmentsState = useGarments();
   const tray = useOutfitTray();
   const today = useToday();
+  const embeddings = useEmbeddings();
   const searchParams = useSearchParams();
   const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
+  const [searchMode, setSearchMode] = useState<{ q: string; mode: "palabras" | "estilo" } | null>(null);
 
   // Si la página se oculta al navegar, la hoja de filtros no debe seguir abierta al volver.
   useLayoutEffect(() => () => setSheetOpen(false), []);
 
   const garments = garmentsState.status === "ready" ? garmentsState.garments : NO_GARMENTS;
   const visible = useMemo(() => applyFilters(garments, filters, today), [garments, filters, today]);
-  const counts = useMemo(() => facetCounts(garments, filters, today), [garments, filters, today]);
   const topWornId = useMemo(() => mostWornId(garments), [garments]);
+
+  // Búsqueda por estilo con huellas de FashionSigLIP: si no hay coincidencias por palabras, se usa sola.
+  const query = filters.q.trim();
+  const styleAvailable = embeddings.status !== "unavailable" && embeddings.vectors.size > 0;
+  const mode = !query || !styleAvailable ? "palabras" : searchMode?.q === query ? searchMode.mode : visible.length === 0 ? "estilo" : "palabras";
+  const styleSearch = useStyleSearch(query, mode === "estilo");
+  const withoutText = useMemo(() => ({ ...filters, q: "" }), [filters]);
+  const styleBase = useMemo(() => applyFilters(garments, withoutText, today), [garments, withoutText, today]);
+  // Por estilo, los filtros cuentan sobre todo el clóset (la búsqueda escrita ordena, no filtra).
+  const counts = useMemo(
+    () => facetCounts(garments, mode === "estilo" ? withoutText : filters, today),
+    [garments, mode, withoutText, filters, today],
+  );
+  const styleResults = useMemo(
+    () =>
+      styleSearch?.vector
+        ? rankBySimilarity(styleSearch.vector, styleBase, (garment) => embeddings.vectors.get(garment.id))
+            .slice(0, STYLE_RESULTS)
+            .map(({ item }) => item)
+        : [],
+    [styleSearch, styleBase, embeddings.vectors],
+  );
 
   /** Cambia los filtros sin pedir nada al servidor; atrás y adelante los restauran. */
   const navigate = useCallback((next: ClosetFilters) => {
@@ -90,6 +143,26 @@ export function ClosetView() {
   const title = scopeTitle(filters);
   const chips = activeChips(filters);
   const filterCount = activeFilterCount(filters);
+  const shown = mode === "estilo" ? styleResults : visible;
+
+  function grid(list: ReadonlyArray<Garment>) {
+    return (
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 md:gap-x-5 xl:grid-cols-4">
+        {list.map((garment) => (
+          <li key={garment.id}>
+            <GarmentCard
+              garment={garment}
+              today={today}
+              isTopWorn={garment.id === topWornId}
+              inTray={tray.has(garment.id)}
+              onToggleTray={() => tray.toggle(garment)}
+              onToggleFavorite={() => void toggleFavorite(garment)}
+            />
+          </li>
+        ))}
+      </ul>
+    );
+  }
 
   async function toggleFavorite(garment: Garment) {
     setFavoriteError(null);
@@ -121,8 +194,13 @@ export function ClosetView() {
           </nav>
           <h1 className="mt-1 font-display text-2xl font-extrabold uppercase tracking-wide md:text-3xl">
             {title ?? "Mi clóset"}
-            {garments.length > 0 && <span className="ml-2 align-middle text-sm font-semibold text-muted">({visible.length})</span>}
+            {garments.length > 0 && <span className="ml-2 align-middle text-sm font-semibold text-muted">({shown.length})</span>}
           </h1>
+          {embeddings.status === "syncing" && (
+            <p className="mt-1 text-xs text-muted" aria-live="polite">
+              Calculando huellas de estilo para buscar por estilo y encontrar parecidas… {embeddings.ready} de {embeddings.total}
+            </p>
+          )}
         </div>
         <Link href="/closet/nueva" className={buttonClasses({ className: "max-md:hidden" })}>
           <Plus className="size-4" /> Agregar prendas
@@ -160,7 +238,7 @@ export function ClosetView() {
                 <SlidersHorizontal className="size-4" /> Filtros{filterCount > 0 && ` (${filterCount})`}
               </button>
               <p className="hidden text-sm text-muted sm:block" aria-live="polite">
-                {pluralize(visible.length, "prenda", "prendas")}
+                {pluralize(shown.length, "prenda", "prendas")}
               </p>
               <label className="ml-auto flex min-w-0 items-center gap-2 text-sm">
                 <span className="text-muted max-sm:sr-only">Ordenar por</span>
@@ -224,21 +302,52 @@ export function ClosetView() {
               </p>
             )}
 
-            {visible.length > 0 ? (
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 md:gap-x-5 xl:grid-cols-4">
-                {visible.map((garment) => (
-                  <li key={garment.id}>
-                    <GarmentCard
-                      garment={garment}
-                      today={today}
-                      isTopWorn={garment.id === topWornId}
-                      inTray={tray.has(garment.id)}
-                      onToggleTray={() => tray.toggle(garment)}
-                      onToggleFavorite={() => void toggleFavorite(garment)}
-                    />
-                  </li>
+            {query && styleAvailable && (
+              <div role="radiogroup" aria-label="Cómo buscar" className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-muted">Buscar «{query}»:</span>
+                {(["palabras", "estilo"] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === value}
+                    onClick={() => setSearchMode({ q: query, mode: value })}
+                    className={cn(
+                      "flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold transition-colors",
+                      mode === value ? "border-ink bg-ink text-paper" : "border-line hover:border-ink",
+                    )}
+                  >
+                    {value === "estilo" && <Sparkles aria-hidden className="size-3.5" />}
+                    {value === "palabras" ? `Por palabras (${visible.length})` : "Por estilo (IA)"}
+                  </button>
                 ))}
-              </ul>
+              </div>
+            )}
+
+            {mode === "estilo" ? (
+              styleSearch == null ? (
+                <p role="status" className="text-sm text-muted">
+                  Buscando por estilo en las fotos de tu clóset…
+                </p>
+              ) : styleSearch.error ? (
+                <p role="alert" className="text-sm text-danger">
+                  {styleSearch.error}
+                </p>
+              ) : styleResults.length ? (
+                <>
+                  <p className="text-xs text-muted">
+                    Las más parecidas a tu búsqueda según su foto (FashionSigLIP). Para el modelo: “{styleSearch.query}”.
+                    {embeddings.ready < embeddings.total && ` ${embeddings.total - embeddings.ready} prendas aún no tienen huella.`}
+                  </p>
+                  {grid(styleResults)}
+                </>
+              ) : (
+                <EmptyState icon={SearchX} title="Nada coincide">
+                  Ninguna prenda con huella de estilo entra en estos filtros.
+                </EmptyState>
+              )
+            ) : visible.length > 0 ? (
+              grid(visible)
             ) : (
               <EmptyState
                 icon={SearchX}

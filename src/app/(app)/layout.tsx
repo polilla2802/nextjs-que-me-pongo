@@ -6,6 +6,7 @@ import { BottomNav, BottomNavFallback } from "@/components/store/bottom-nav";
 import { StoreHeader } from "@/components/store/store-header";
 import { TryOnBooth } from "@/components/tryon/try-on-booth";
 import { PageSkeleton } from "@/components/ui/skeletons";
+import { EmbeddingsProvider } from "@/lib/data/embeddings-context";
 import { GarmentsProvider } from "@/lib/data/garments-context";
 import { ProfileProvider } from "@/lib/data/profile-context";
 import { OutfitTrayProvider } from "@/lib/store/outfit-tray";
@@ -29,9 +30,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <Suspense fallback={<PageSkeleton />}>
               <AuthGate>
                 <ProfileProvider>
-                  <OnboardingGuard>{children}</OnboardingGuard>
-                  <OutfitTrayDrawer />
-                  <TryOnBooth />
+                  {/* Huellas de estilo (FashionSigLIP): se calculan solas en segundo plano. */}
+                  <EmbeddingsProvider>
+                    <OnboardingGuard>{children}</OnboardingGuard>
+                    <OutfitTrayDrawer />
+                    <TryOnBooth />
+                  </EmbeddingsProvider>
                 </ProfileProvider>
               </AuthGate>
             </Suspense>

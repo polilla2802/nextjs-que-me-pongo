@@ -61,6 +61,7 @@ Variedad y rotación:
 - Prefiere prendas que no ha usado en un tiempo o nunca, y de vez en cuando sus favoritas.
 - Las prendas con candado van en TODOS los outfits. Las prendas marcadas para no usar no se usan.
 - No repitas ninguno de los outfits que ya vio.
+- Si la petición trae prendas "más afines por su foto" (calculadas con un modelo de moda que compara la petición con la foto de cada prenda), dales preferencia cuando cumplan las reglas y la formalidad. No es obligatorio usarlas todas.
 
 Si el clóset no alcanza para todos los outfits pedidos, arma los que puedas (aunque sea uno) y explica en note qué faltó. En missingPieces sugiere hasta 3 prendas concretas que le harían falta para esta petición; déjalo vacío si no falta nada.
 
@@ -146,7 +147,7 @@ export function formatProfileAndCatalog(profile: AiProfile, entries: ReadonlyArr
 /** La petición de esta vez: va después del punto de caché porque cambia en cada generación. */
 export function formatRequest(
   request: Pick<OutfitsRequest, "formality" | "season" | "occasion" | "notes" | "today">,
-  extras: { locked: CatalogEntry[]; avoid: CatalogEntry[]; previous: string[][] },
+  extras: { locked: CatalogEntry[]; avoid: CatalogEntry[]; previous: string[][]; affine?: CatalogEntry[] },
 ): string {
   const lines = [
     "PETICIÓN",
@@ -162,6 +163,12 @@ export function formatRequest(
   if (extras.avoid.length) lines.push(`- No usar: ${extras.avoid.map((entry) => entry.alias).join(", ")}`);
   if (extras.previous.length) {
     lines.push(`- Outfits que ya vio (no los repitas): ${extras.previous.map((aliases) => `[${aliases.join(", ")}]`).join("; ")}`);
+  }
+  if (extras.affine?.length) {
+    const groups = new Map<GarmentCategory, string[]>();
+    for (const entry of extras.affine) groups.set(entry.category, [...(groups.get(entry.category) ?? []), entry.alias]);
+    const text = [...groups].map(([category, aliases]) => `${aliases.join(", ")} (${category})`).join("; ");
+    lines.push(`- Más afines a la petición por su foto (de más a menos): ${text}`);
   }
   lines.push("", `Arma ${CANDIDATE_OUTFITS} outfits distintos.`);
   return lines.join("\n");
