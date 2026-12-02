@@ -1,16 +1,17 @@
-import "server-only";
 import { daysBetween } from "@/lib/dates";
-import type { OutfitsRequest } from "@/lib/schemas/api";
-import { COLOR_FAMILY_INFO, FORMALITIES, type ColorFamily, type Formality } from "@/lib/schemas/enums";
+import type { AiCatalogItem, OutfitsRequest } from "@/lib/schemas/api";
+import { COLOR_FAMILY_INFO, FORMALITIES, type ColorFamily, type Formality, type GarmentCategory } from "@/lib/schemas/enums";
 import { outfitGarmentIds, type OutfitItems } from "@/lib/schemas/outfit";
-import type { CatalogEntry } from "./prompts/outfits";
 
 /**
- * Capa 1 de La Cabina: reglas de moda en código.
+ * Capa 1 de La Cabina: reglas de moda en código. Corren en el servidor y en el navegador (sin IA, sin costo).
  * - `prefilterCatalog` quita lo que no puede ir antes de llamar a Sonnet (menos tokens, menos errores).
  * - `scoreOutfit` revisa cada outfit que propone Sonnet: descarta los que rompen una regla dura
  *   y da un puntaje de 0 a 1 para quedarse con los mejores.
  */
+
+/** Lo que las reglas necesitan de cada prenda: su ficha de texto y su categoría. */
+export type RuleEntry = { item: AiCatalogItem; category: GarmentCategory };
 
 /** formal = 0 … casual = 3. Vecinos (diferencia 1) se pueden mezclar; opuestos no. */
 const FORMALITY_RANK: Readonly<Record<Formality, number>> = Object.fromEntries(
@@ -39,13 +40,13 @@ function hueDistance(a: number, b: number): number {
 }
 
 /** El color protagonista de la prenda: su primera familia que no sea neutra (o null si es neutra). */
-function accentColor(entry: CatalogEntry): ColorFamily | null {
+function accentColor(entry: RuleEntry): ColorFamily | null {
   if (entry.item.pattern === "mezclilla") return null;
   return entry.item.colorFamilies.find((family) => !NEUTRALS.has(family)) ?? null;
 }
 
 /** 1 = armonía clara, 0.2 = demasiados colores. */
-export function colorHarmony(entries: ReadonlyArray<CatalogEntry>): number {
+export function colorHarmony(entries: ReadonlyArray<RuleEntry>): number {
   const accents = [...new Set(entries.map(accentColor).filter((family): family is ColorFamily => family != null))];
   if (accents.includes("multicolor")) return accents.length === 1 ? 0.9 : 0.4;
   if (accents.length <= 1) return 1;
@@ -66,16 +67,17 @@ export function colorHarmony(entries: ReadonlyArray<CatalogEntry>): number {
 type Request = Pick<OutfitsRequest, "formality" | "season" | "today" | "profile">;
 
 /** Quita prendas fuera de temporada o de una formalidad opuesta. Las prendas con candado siempre se quedan. */
-export function prefilterCatalog(
-  entries: ReadonlyArray<CatalogEntry>,
-  request: Request,
+export function prefilterCatalog<T extends RuleEntry>(
+  entries: ReadonlyArray<T>,
+  request: Pick<Request, "formality" | "season">,
   lockedIds: ReadonlySet<string>,
-): CatalogEntry[] {
+): T[] {
   const wanted = FORMALITY_RANK[request.formality];
   return entries.filter(({ item, category }) => {
     if (lockedIds.has(item.id)) return true;
     if (request.season && item.seasons.length > 0 && !item.seasons.includes(request.season)) return false;
-    // Accesorios y calzado se juzgan en el outfit completo; el resto debe quedar a 1 nivel de lo pedido.
+    // Los accesorios no se filtran por formalidad. El resto, calzado incluido, debe quedar a 1 nivel de lo pedido:
+    // en scoreOutfit cualquier prenda más lejos rompe una regla dura, así que mandarla a Sonnet solo gastaría tokens.
     if (category === "accessory") return true;
     return Math.abs(FORMALITY_RANK[item.formality] - wanted) <= 1;
   });
@@ -84,10 +86,10 @@ export function prefilterCatalog(
 export type RuleCheck = { ok: boolean; score: number; broken: string[] };
 
 /** Revisa un outfit ya armado (después de `sanitizeOutfits`). */
-export function scoreOutfit(items: OutfitItems, byId: ReadonlyMap<string, CatalogEntry>, request: Request): RuleCheck {
+export function scoreOutfit(items: OutfitItems, byId: ReadonlyMap<string, RuleEntry>, request: Request): RuleCheck {
   const entries = outfitGarmentIds(items)
     .map((id) => byId.get(id))
-    .filter((entry): entry is CatalogEntry => entry != null);
+    .filter((entry): entry is RuleEntry => entry != null);
   const clothes = entries.filter((entry) => entry.category !== "accessory");
   const broken: string[] = [];
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { colorHarmony, prefilterCatalog, scoreOutfit } from "@/lib/cabina/outfit-rules";
 import type { AiCatalogItem, OutfitsRequest } from "@/lib/schemas/api";
 import { GARMENT_TYPES, type GarmentType } from "@/lib/schemas/enums";
-import { colorHarmony, prefilterCatalog, scoreOutfit } from "@/lib/server/outfit-rules";
 import type { CatalogEntry } from "@/lib/server/prompts/outfits";
 
 let counter = 0;
@@ -73,5 +73,12 @@ describe("reglas de La Cabina", () => {
     const without = scoreOutfit({ top: tee.item.id, bottom: jeans.item.id, accessories: [] }, mapOf(tee, jeans), request);
     expect(withShoes.ok).toBe(true);
     expect(withShoes.score).toBeGreaterThan(without.score);
+  });
+
+  it("el calzado también se filtra por formalidad; los accesorios no", () => {
+    const sneakers = entry("tenis");
+    const watch = entry("reloj");
+    const kept = prefilterCatalog([sneakers, watch], { formality: "formal", season: null }, new Set());
+    expect(kept.map((e) => e.item.id)).toEqual([watch.item.id]);
   });
 });

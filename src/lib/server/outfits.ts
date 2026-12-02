@@ -1,10 +1,10 @@
 import "server-only";
+import { prefilterCatalog, scoreOutfit } from "@/lib/cabina/outfit-rules";
 import type { OutfitsRequest, OutfitsResponse } from "@/lib/schemas/api";
 import { GARMENT_TYPES } from "@/lib/schemas/enums";
 import { aiOutfitsSchema } from "@/lib/schemas/outfit";
 import { CLAUDE_SUGGEST_MODEL, parseWithClaude } from "./anthropic";
 import { ApiError } from "./http";
-import { prefilterCatalog, scoreOutfit } from "./outfit-rules";
 import { MAX_SUGGESTED_OUTFITS, sanitizeOutfits } from "./outfit-validation";
 import { formatProfileAndCatalog, formatRequest, OUTFITS_SYSTEM, type CatalogEntry } from "./prompts/outfits";
 

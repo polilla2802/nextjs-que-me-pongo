@@ -17,7 +17,7 @@ import {
 } from "@/lib/schemas/enums";
 import { GARMENT_FIT_LABELS, PATTERN_LABELS, PRINT_PLACEMENT_LABELS } from "@/lib/schemas/garment";
 
-/** Sonnet propone más de los que se muestran; las reglas de `outfit-rules.ts` eligen los 3 mejores. */
+/** Sonnet propone más de los que se muestran; las reglas de `lib/cabina/outfit-rules.ts` eligen los 3 mejores. */
 export const CANDIDATE_OUTFITS = 5;
 
 /** Prenda del catálogo con su id corto para el prompt ("p7"). */
