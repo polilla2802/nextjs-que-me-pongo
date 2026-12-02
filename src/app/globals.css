@@ -269,6 +269,63 @@
   }
 }
 
+/* Cabina de prueba: cilindro naranja con borde de latón y tubos de neón cian. */
+.booth {
+  position: relative;
+  padding: 1.6rem 1.9rem 1.2rem;
+  border-radius: 50% 50% 1rem 1rem / 9% 9% 2% 2%;
+  background: linear-gradient(90deg, #9e2f12 0%, var(--color-accent) 16%, #ff9466 46%, var(--color-accent) 78%, #962a10 100%);
+  box-shadow:
+    inset 0 0 0 4px var(--color-brass),
+    inset 0 18px 30px rgb(0 0 0 / 0.25),
+    0 18px 40px rgb(0 0 0 / 0.35);
+}
+.booth::before {
+  content: "";
+  position: absolute;
+  inset-inline: 8%;
+  top: 0.45rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #f8e7b0, #a17734);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.35);
+}
+.booth-tube {
+  position: absolute;
+  top: 14%;
+  bottom: 10%;
+  width: 0.55rem;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #c9feff, var(--color-neon), #10b5c0);
+  box-shadow:
+    0 0 10px 2px rgb(46 230 240 / 0.85),
+    0 0 26px 6px rgb(46 230 240 / 0.45);
+  animation: neon-pulse 1.8s ease-in-out infinite;
+}
+.booth[data-running="true"] .booth-tube {
+  animation-duration: 0.6s;
+}
+@keyframes neon-pulse {
+  0%,
+  100% {
+    opacity: 0.7;
+    filter: brightness(1);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.45);
+  }
+}
+.booth-window {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border: 4px solid var(--color-brass);
+  border-radius: 46% 46% 0.6rem 0.6rem / 16% 16% 2% 2%;
+  background: #04190c;
+  box-shadow: inset 0 0 30px rgb(0 0 0 / 0.6);
+}
+
 /* Las prendas del outfit se "materializan" una por una. */
 @keyframes materialize {
   0% {
@@ -332,5 +389,8 @@
   .brass-key .knob,
   .visteme {
     transition: none;
+  }
+  .booth-tube {
+    animation: none;
   }
 }

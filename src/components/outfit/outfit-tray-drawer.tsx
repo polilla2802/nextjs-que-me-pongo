@@ -1,6 +1,6 @@
 "use client";
 
-import { ShoppingBag, X } from "lucide-react";
+import { ShoppingBag, Sparkles, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
@@ -20,6 +20,7 @@ import {
   type OutfitSlot,
 } from "@/lib/schemas/outfit";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
+import { useTryOn } from "@/lib/store/try-on";
 
 type Row = { slot: OutfitSlot | "accessory"; id: string };
 
@@ -39,10 +40,11 @@ export function OutfitTrayDrawer() {
   const tray = useOutfitTray();
   const garments = useGarments();
   const { user } = useAuth();
+  const tryOn = useTryOn();
   const today = useToday();
   const [title, setTitle] = useState("");
   const [saving, setSaving] = useState(false);
-  const [result, setResult] = useState<{ kind: "saved" | "error"; text: string; signature: string } | null>(null);
+  const [result, setResult] = useState<{ kind: "saved" | "error"; text: string; signature: string; outfitId?: string; title?: string } | null>(null);
 
   const byId = garments.status === "ready" ? garments.byId : null;
   const rows: Row[] = [
@@ -64,9 +66,10 @@ export function OutfitTrayDrawer() {
     }
     setSaving(true);
     try {
-      await saveOutfit(user.uid, { title: parsed.data || defaultOutfitTitle(today), items: tray.items });
+      const savedTitle = parsed.data || defaultOutfitTitle(today);
+      const outfitId = await saveOutfit(user.uid, { title: savedTitle, items: tray.items });
       setTitle("");
-      setResult({ kind: "saved", text: "Outfit guardado.", signature });
+      setResult({ kind: "saved", text: "Outfit guardado.", signature, outfitId, title: savedTitle });
     } catch {
       setResult({ kind: "error", text: "No se pudo guardar el outfit. Revisa tu conexión.", signature });
     } finally {
@@ -112,7 +115,27 @@ export function OutfitTrayDrawer() {
                 )}
               </p>
             )}
-            <p className="text-xs text-muted">Muy pronto: probártelo en el probador virtual.</p>
+            {/* Solo se prueba un outfit guardado: la imagen que genere la IA queda ligada a él. */}
+            <Button
+              variant="accent"
+              onClick={() => {
+                if (visibleResult?.kind !== "saved" || !visibleResult.outfitId) return;
+                close();
+                tryOn.open({
+                  outfitId: visibleResult.outfitId,
+                  items: tray.items,
+                  formality: null,
+                  title: visibleResult.title ?? defaultOutfitTitle(today),
+                  source: "charola",
+                });
+              }}
+              disabled={saving || visibleResult?.kind !== "saved"}
+            >
+              <Sparkles className="size-4" /> Probármelo
+            </Button>
+            {visibleResult?.kind !== "saved" && (
+              <p className="text-xs text-muted">Guarda el outfit para probártelo: así la imagen queda guardada con él.</p>
+            )}
           </form>
         )
       }

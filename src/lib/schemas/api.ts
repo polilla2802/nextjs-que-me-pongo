@@ -119,6 +119,8 @@ export const API_ERROR_CODES = [
   "AI_REFUSED",
   "AI_BAD_OUTPUT",
   "AI_MISCONFIGURED",
+  "OUT_OF_CREDITS",
+  "TRYON_FAILED",
   "INTERNAL",
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];

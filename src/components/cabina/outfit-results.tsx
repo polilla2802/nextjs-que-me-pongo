@@ -32,6 +32,8 @@ type Props = {
   onSave: (outfit: SuggestedOutfit) => void;
   onToggleWorn: (outfit: SuggestedOutfit) => void;
   onTray: (outfit: SuggestedOutfit) => void;
+  /** Abre la cabina de prueba con este outfit. */
+  onTryOn: (outfit: SuggestedOutfit) => void;
   onRegenerate: () => void;
   loading: boolean;
   /** Foto de cuerpo completo con la que se probaría (la de la formalidad o la más parecida); null si no hay. */
@@ -102,6 +104,7 @@ export function OutfitResults({
   onSave,
   onToggleWorn,
   onTray,
+  onTryOn,
   onRegenerate,
   loading,
   tryOnPhoto,
@@ -198,8 +201,8 @@ export function OutfitResults({
             <Button size="sm" variant="secondary" onClick={() => onTray(outfit)}>
               <ShoppingBag className="size-3.5" /> A la charola
             </Button>
-            <Button size="sm" variant="ghost" disabled title="Llega con el probador virtual">
-              <Sparkles className="size-3.5" /> Probármelo · pronto
+            <Button size="sm" variant="accent" onClick={() => onTryOn(outfit)} disabled={!tryOnPhoto || !isSaved}>
+              <Sparkles className="size-3.5" /> Probármelo
             </Button>
           </div>
           {isSaved && (
@@ -216,8 +219,10 @@ export function OutfitResults({
                 </Link>{" "}
                 en tu perfil.
               </>
+            ) : !isSaved ? (
+              "Guarda el outfit para probártelo: así la imagen que genere la IA queda guardada con él."
             ) : tryOnPhoto.exact ? (
-              `Muy pronto podrás probártelo con IA usando tu foto ${FORMALITY_LABELS[tryOnPhoto.formality]}.`
+              `“Probármelo” usa tu foto ${FORMALITY_LABELS[tryOnPhoto.formality]} y te dice el costo antes de generar.`
             ) : (
               <>
                 No tienes foto {FORMALITY_LABELS[request.formality]}: se usará tu foto {FORMALITY_LABELS[tryOnPhoto.formality]}.{" "}

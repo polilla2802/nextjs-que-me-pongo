@@ -20,6 +20,7 @@ import type { Garment } from "@/lib/schemas/garment";
 import { MAX_ACCESSORIES, outfitGarmentIds, outfitSignature, type SuggestedOutfit } from "@/lib/schemas/outfit";
 import { bodyPhotoFor, getBodyPhotos } from "@/lib/schemas/profile";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
+import { useTryOn } from "@/lib/store/try-on";
 import { ControlPanel } from "./control-panel";
 import { CrtScreen, type CrtPhase } from "./crt-screen";
 import { OutfitResults, type CabinaRequest } from "./outfit-results";
@@ -36,6 +37,7 @@ export function CabinaView() {
   const garmentsState = useGarments();
   const profileState = useProfile();
   const tray = useOutfitTray();
+  const tryOn = useTryOn();
   const today = useToday();
 
   const [formality, setFormality] = useState<Formality | null>(null);
@@ -269,6 +271,12 @@ export function CabinaView() {
           onSave={save}
           onToggleWorn={toggleWorn}
           onTray={toTray}
+          onTryOn={(outfit) => {
+            const outfitId = saved[outfitSignature(outfit.items)];
+            if (outfitId) {
+              tryOn.open({ outfitId, items: outfit.items, formality: result.request.formality, title: outfit.title, source: "cabina" });
+            }
+          }}
           onRegenerate={() => void generate(true)}
           loading={loading}
           tryOnPhoto={bodyPhotoFor(getBodyPhotos(profile), result.request.formality)}

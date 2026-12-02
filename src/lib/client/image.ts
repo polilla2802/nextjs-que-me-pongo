@@ -60,6 +60,12 @@ export function prepareBodyPhoto(file: File): Promise<PreparedImage> {
   return prepareImage(file, { maxSide: BODY_MAX_SIDE, maxSizeMB: 1.5 });
 }
 
+/** Resultado del probador (data URI de FASHN) → JPEG listo para guardar, con miniatura. */
+export async function prepareTryOnResult(dataUri: string): Promise<PreparedImage> {
+  const blob = await (await fetch(dataUri)).blob();
+  return prepareImage(new File([blob], "tryon.jpg", { type: blob.type || "image/jpeg" }), { maxSide: BODY_MAX_SIDE, maxSizeMB: 1.5 });
+}
+
 async function prepareImage(file: File, options: { maxSide: number; maxSizeMB: number }): Promise<PreparedImage> {
   if (!file.type.startsWith("image/") && !/\.(heic|heif)$/i.test(file.name)) {
     throw new ImagePrepError("Ese archivo no es una imagen.");

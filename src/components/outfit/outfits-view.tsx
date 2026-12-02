@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck, Check, Layers, ShoppingBag, Trash2, TriangleAlert } from "lucide-react";
+import { CalendarCheck, Check, Layers, ShoppingBag, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useLayoutEffect, useMemo, useState } from "react";
@@ -11,13 +11,16 @@ import { PageSkeleton } from "@/components/ui/skeletons";
 import { useToday } from "@/lib/client/use-today";
 import { useGarments } from "@/lib/data/garments-context";
 import { deleteOutfit, setOutfitWorn, useSavedOutfits } from "@/lib/data/outfits";
+import { useTryOns } from "@/lib/data/tryons";
 import { describeDaysAgo, formatShortDate, localDateKey } from "@/lib/dates";
 import { useCurrentUser } from "@/lib/firebase/auth-context";
 import { pluralize } from "@/lib/format";
 import { FORMALITY_LABELS, OCCASION_LABELS, SEASON_LABELS } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
 import { outfitGarmentIds, type SavedOutfit } from "@/lib/schemas/outfit";
+import { latestTryOnByOutfit, type TryOnRecord } from "@/lib/schemas/tryon";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
+import { useTryOn } from "@/lib/store/try-on";
 
 /** Lookbook: outfits guardados, cuándo se usaron y atajos para volver a usarlos. */
 export function OutfitsView() {
@@ -25,6 +28,8 @@ export function OutfitsView() {
   const outfits = useSavedOutfits(user.uid);
   const garments = useGarments();
   const tray = useOutfitTray();
+  const tryOn = useTryOn();
+  const tryOns = useTryOns(user.uid);
   const today = useToday();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -40,6 +45,7 @@ export function OutfitsView() {
 
   const byId = useMemo(() => (garments.status === "ready" ? garments.byId : new Map<string, Garment>()), [garments]);
   const existing = useMemo(() => new Set(byId.keys()), [byId]);
+  const tryOnByOutfit = useMemo(() => (tryOns.status === "ready" ? latestTryOnByOutfit(tryOns.tryOns) : new Map()), [tryOns]);
 
   if (outfits.status === "loading" || garments.status === "loading" || garments.status === "idle") return <PageSkeleton />;
   if (outfits.status === "error") {
@@ -102,6 +108,10 @@ export function OutfitsView() {
                 busy={busyId === outfit.id}
                 confirming={confirmId === outfit.id}
                 onToggleWorn={(worn) => void run(outfit.id, () => setOutfitWorn(user.uid, outfit, today, worn, existing))}
+                tryOnResult={tryOnByOutfit.get(outfit.id) ?? null}
+                onTryOn={() =>
+                  tryOn.open({ outfitId: outfit.id, items: outfit.items, formality: outfit.formality, title: outfit.title, source: "outfit" })
+                }
                 onLoadTray={() => {
                   tray.replace(outfit.items);
                   tray.setOpen(true);
@@ -125,13 +135,16 @@ type CardProps = {
   busy: boolean;
   confirming: boolean;
   onToggleWorn: (worn: boolean) => void;
+  /** Última imagen del probador para este outfit (y cuántas hay). */
+  tryOnResult: { latest: TryOnRecord; count: number } | null;
+  onTryOn: () => void;
   onLoadTray: () => void;
   onAskDelete: () => void;
   onCancelDelete: () => void;
   onDelete: () => void;
 };
 
-function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, onLoadTray, onAskDelete, onCancelDelete, onDelete }: CardProps) {
+function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, tryOnResult, onTryOn, onLoadTray, onAskDelete, onCancelDelete, onDelete }: CardProps) {
   const ids = outfitGarmentIds(outfit.items);
   const pieces = ids.map((id) => byId.get(id) ?? null);
   const missing = pieces.filter((piece) => piece == null).length;
@@ -141,24 +154,55 @@ function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, onLoa
 
   return (
     <article className="flex flex-col gap-3">
-      <div className={cn("grid gap-1 bg-surface p-1", pieces.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
-        {pieces.slice(0, 4).map((piece, index) => (
-          <div key={ids[index]} className="relative aspect-3/4 overflow-hidden bg-paper">
-            {piece ? (
-              <Link href={`/closet/${piece.id}`} aria-label={piece.name} className="absolute inset-0">
-                <Image src={piece.photos[0].thumbUrl} alt="" fill unoptimized sizes="(min-width: 1024px) 15vw, 45vw" className="object-cover" />
-              </Link>
-            ) : (
-              <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-muted">Prenda eliminada</span>
-            )}
-            {index === 3 && pieces.length > 4 && (
-              <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-ink/55 text-lg font-bold text-paper">
-                +{pieces.length - 3}
+      {tryOnResult ? (
+        <div className="flex flex-col gap-1.5">
+          <a
+            href={tryOnResult.latest.image.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Ver en grande cómo te queda: ${outfit.title}`}
+            className="relative block aspect-3/4 overflow-hidden bg-surface"
+          >
+            <Image src={tryOnResult.latest.image.url} alt="" fill unoptimized sizes="(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 90vw" className="object-cover" />
+            <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 bg-accent px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-paper">
+              <Sparkles className="size-3" /> Así te queda
+            </span>
+            {tryOnResult.count > 1 && (
+              <span className="pointer-events-none absolute bottom-2 right-2 rounded-full bg-ink/70 px-2 py-0.5 text-[11px] font-semibold text-paper">
+                {pluralize(tryOnResult.count, "prueba", "pruebas")}
               </span>
             )}
+          </a>
+          <div className="flex flex-wrap gap-1">
+            {pieces.map((piece, index) =>
+              piece ? (
+                <Link key={ids[index]} href={`/closet/${piece.id}`} aria-label={piece.name} className="relative h-12 w-9 overflow-hidden bg-surface">
+                  <Image src={piece.photos[0].thumbUrl} alt="" fill unoptimized sizes="36px" className="object-cover" />
+                </Link>
+              ) : null,
+            )}
           </div>
-        ))}
-      </div>
+        </div>
+      ) : (
+        <div className={cn("grid gap-1 bg-surface p-1", pieces.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
+          {pieces.slice(0, 4).map((piece, index) => (
+            <div key={ids[index]} className="relative aspect-3/4 overflow-hidden bg-paper">
+              {piece ? (
+                <Link href={`/closet/${piece.id}`} aria-label={piece.name} className="absolute inset-0">
+                  <Image src={piece.photos[0].thumbUrl} alt="" fill unoptimized sizes="(min-width: 1024px) 15vw, 45vw" className="object-cover" />
+                </Link>
+              ) : (
+                <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-muted">Prenda eliminada</span>
+              )}
+              {index === 3 && pieces.length > 4 && (
+                <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-ink/55 text-lg font-bold text-paper">
+                  +{pieces.length - 3}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       <div>
         {outfit.source === "cabina" && (
@@ -193,6 +237,9 @@ function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, onLoa
         <Button size="sm" variant={wornToday ? "secondary" : "primary"} aria-pressed={wornToday} disabled={busy || today === ""} onClick={() => onToggleWorn(!wornToday)}>
           {wornToday ? <Check className="size-3.5" /> : <CalendarCheck className="size-3.5" />}
           {wornToday ? "Usado hoy" : "Lo usé hoy"}
+        </Button>
+        <Button size="sm" variant="accent" onClick={onTryOn} disabled={busy || missing === ids.length}>
+          <Sparkles className="size-3.5" /> {tryOnResult ? "Volver a probar" : "Probármelo"}
         </Button>
         <Button size="sm" variant="secondary" onClick={onLoadTray} disabled={busy}>
           <ShoppingBag className="size-3.5" /> A la charola
