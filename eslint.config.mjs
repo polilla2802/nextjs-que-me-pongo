@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Servidor de IA en Python (corre en tu PC, no es parte de Next).
+    "gpu-server/**",
   ]),
 ]);
 

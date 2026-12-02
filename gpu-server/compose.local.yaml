@@ -1,0 +1,6 @@
+# Solo para probar desde tu PC sin el túnel: publica el servidor en 127.0.0.1:8000 (no en tu red).
+#   docker compose -f compose.yaml -f compose.local.yaml up -d ia
+services:
+  ia:
+    ports:
+      - "127.0.0.1:8000:8000"

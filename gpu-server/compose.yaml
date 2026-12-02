@@ -1,0 +1,37 @@
+# Servidor de IA de ¿Qué me pongo? en tu PC. Los pasos están en README.md.
+name: que-me-pongo-ia
+
+services:
+  ia:
+    build: .
+    image: que-me-pongo-ia:local
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - models:/models
+      - ./samples:/srv/samples:ro
+      - ./out:/srv/out
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    # Sin "ports": nada fuera de esta red de Docker llega al servidor, solo cloudflared.
+    stop_grace_period: 30s
+
+  # Túnel de salida hacia Cloudflare (no abre puertos en tu módem). Se arranca con --profile tunnel.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    env_file:
+      - path: .env.tunnel
+        required: false
+    depends_on:
+      - ia
+    profiles: ["tunnel"]
+
+volumes:
+  models:

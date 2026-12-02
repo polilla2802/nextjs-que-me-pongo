@@ -1,0 +1,48 @@
+[project]
+name = "que-me-pongo-ia"
+version = "0.1.0"
+description = "Servidor de IA de ¿Qué me pongo? para tu PC: huellas de estilo (FashionSigLIP) y try-on (FASHN VTON v1.5)."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "pillow>=11",
+  "numpy>=2",
+]
+
+[project.optional-dependencies]
+# Huellas de estilo: FashionSigLIP con open_clip, en CPU.
+embeddings = [
+  "torch>=2.7",
+  "torchvision>=0.22",
+  "open_clip_torch>=3.0",
+  "transformers>=4.45",
+  "sentencepiece>=0.2",
+]
+# Try-on con FASHN VTON v1.5 (commit fijo). Solo en Linux: depende de onnxruntime-gpu, que no existe para macOS.
+vton = [
+  "fashn-vton @ git+https://github.com/fashn-AI/fashn-vton-1.5@7c0f10af3f91ad4048fe9729c470a13ef905d25a ; sys_platform == 'linux'",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[tool.uv]
+# Docker en tu PC (Linux x86_64) y tu Mac (Apple Silicon).
+environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+
+# En Linux, PyTorch con CUDA 13.0 (la misma versión que pide onnxruntime-gpu para DWPose). En la Mac, el de PyPI.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

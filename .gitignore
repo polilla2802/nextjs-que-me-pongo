@@ -80,3 +80,13 @@ Desktop.ini
 
 # pesos del modelo de huellas de estilo (FashionSigLIP), se descargan solos
 /.cache
+
+# servidor de IA en tu PC (gpu-server/): entornos de Python, pesos y fotos personales
+__pycache__/
+.pytest_cache/
+gpu-server/.venv/
+gpu-server/weights/
+gpu-server/out/*
+!gpu-server/out/.gitkeep
+gpu-server/samples/*
+!gpu-server/samples/.gitkeep

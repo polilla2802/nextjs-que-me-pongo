@@ -1,0 +1,11 @@
+# Nada de secretos, fotos ni pesos dentro de la imagen.
+.env
+.env.*
+.venv
+__pycache__
+.pytest_cache
+out
+samples
+weights
+tests
+README.md
