@@ -6,9 +6,10 @@ import {
   optionalTryOnSlots,
   parseTryOn,
   tryOnSequence,
+  tryOnStatusRequestSchema,
   tryOnStepRequestSchema,
 } from "@/lib/schemas/tryon";
-import { buildFashnParams, ownStoragePath, tryOnPrompt } from "@/lib/server/fashn";
+import { buildFashnParams, mapFashnStatus, ownStoragePath, signPrediction, tryOnPrompt, verifyPrediction } from "@/lib/server/fashn";
 
 const BUCKET = "mi-proyecto.firebasestorage.app";
 const url = (path: string, host = "firebasestorage.googleapis.com", bucket = BUCKET) =>
@@ -127,5 +128,48 @@ describe("instrucciones y parámetros para FASHN", () => {
         prompt: "The graphic is printed on the front of this garment. Keep the person's face, pose, accessories and the background unchanged.",
       },
     });
+  });
+});
+
+describe("iniciar y consultar en FASHN (sin peticiones largas)", () => {
+  const secret = "secreto-de-prueba";
+
+  it("solo quien inició la prenda puede consultarla", () => {
+    const token = signPrediction("u1", "pred_123", secret);
+    expect(token).toMatch(/^[a-f0-9]{64}$/);
+    expect(verifyPrediction("u1", "pred_123", token, secret)).toBe(true);
+    expect(verifyPrediction("otro", "pred_123", token, secret)).toBe(false);
+    expect(verifyPrediction("u1", "pred_999", token, secret)).toBe(false);
+    expect(verifyPrediction("u1", "pred_123", "ab", secret)).toBe(false);
+    expect(tryOnStatusRequestSchema.safeParse({ predictionId: "pred_123", token, mode: "balanced" }).success).toBe(true);
+    expect(tryOnStatusRequestSchema.safeParse({ predictionId: "../x", token, mode: "balanced" }).success).toBe(false);
+  });
+
+  it("mientras trabaja solo informa el estado", () => {
+    for (const status of ["starting", "in_queue", "processing"] as const) {
+      expect(mapFashnStatus({ status, output: null, error: null }, null, "balanced")).toEqual({ status });
+    }
+  });
+
+  it("al terminar trae la imagen (normaliza jpg a jpeg) y los créditos del header", () => {
+    const done = mapFashnStatus({ status: "completed", output: ["data:image/jpg;base64,AAAA"], error: null }, "2", "fast");
+    expect(done).toEqual({ status: "completed", image: "data:image/jpeg;base64,AAAA", creditsUsed: 2 });
+    // Sin header, los créditos del modo.
+    expect(mapFashnStatus({ status: "completed", output: ["data:image/jpeg;base64,BBBB"], error: null }, null, "balanced")).toMatchObject({
+      creditsUsed: 2,
+    });
+    expect(mapFashnStatus({ status: "completed", output: ["https://cdn.fashn.ai/x.jpg"], error: null }, "1", "fast")).toEqual({
+      status: "completed-url",
+      url: "https://cdn.fashn.ai/x.jpg",
+      creditsUsed: 1,
+    });
+  });
+
+  it("los fallos se explican en español", () => {
+    const pose = mapFashnStatus({ status: "failed", output: null, error: { name: "PoseError", message: "x" } }, null, "balanced");
+    expect(pose).toMatchObject({ status: "failed" });
+    expect("message" in pose && pose.message).toMatch(/postura/);
+    expect(mapFashnStatus({ status: "canceled", output: null, error: null }, null, "fast")).toMatchObject({ status: "failed" });
+    expect(mapFashnStatus({ status: "completed", output: [], error: null }, null, "fast")).toMatchObject({ status: "failed" });
   });
 });

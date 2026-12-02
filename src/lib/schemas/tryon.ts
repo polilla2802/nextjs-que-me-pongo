@@ -68,13 +68,29 @@ export const tryOnStepRequestSchema = z.object({
 });
 export type TryOnStepRequest = z.infer<typeof tryOnStepRequestSchema>;
 
-export type TryOnStepResponse = {
-  /** Resultado como data URI JPEG. */
-  image: string;
-  creditsUsed: number;
-  model: string;
-  seconds: number;
+/** Respuesta al iniciar una prenda: el id del trabajo en FASHN y una firma para consultarlo. */
+export type TryOnStartResponse = { predictionId: string; token: string; model: string };
+
+export const tryOnStatusRequestSchema = z.object({
+  predictionId: z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/, "Id inválido"),
+  token: z.string().regex(/^[a-f0-9]{64}$/, "Firma inválida"),
+  mode: z.enum(TRY_ON_MODES),
+});
+export type TryOnStatusRequest = z.infer<typeof tryOnStatusRequestSchema>;
+
+/** Estados mientras FASHN trabaja (se consultan cada pocos segundos, sin peticiones largas). */
+export const TRY_ON_WAITING_STATUSES = ["starting", "in_queue", "processing"] as const;
+export type TryOnWaitingStatus = (typeof TRY_ON_WAITING_STATUSES)[number];
+export const TRY_ON_STATUS_LABELS: Readonly<Record<TryOnWaitingStatus, string>> = {
+  starting: "Iniciando",
+  in_queue: "En la fila de FASHN",
+  processing: "Vistiéndote",
 };
+
+export type TryOnStatusResponse =
+  | { status: TryOnWaitingStatus }
+  | { status: "completed"; image: string; creditsUsed: number }
+  | { status: "failed"; message: string };
 
 // ── Try-ons guardados (/probador) ───────────────────────────────────────────
 

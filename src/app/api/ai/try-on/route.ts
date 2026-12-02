@@ -1,17 +1,17 @@
-import { tryOnStepRequestSchema, type TryOnStepResponse } from "@/lib/schemas/tryon";
+import { tryOnStepRequestSchema, type TryOnStartResponse } from "@/lib/schemas/tryon";
 import { requireAiUser } from "@/lib/server/auth";
-import { runTryOnStep } from "@/lib/server/fashn";
+import { startTryOnStep } from "@/lib/server/fashn";
 import { handleRoute } from "@/lib/server/http";
 
-/** FASHN tarda de 20 a 60 s por prenda; cada llamada pone una sola prenda. */
-export const maxDuration = 150;
+/** Solo descarga las fotos e inicia el trabajo en FASHN; la imagen se pide después en /status. */
+export const maxDuration = 60;
 
-/** POST /api/ai/try-on — un paso del probador: pone una prenda sobre la foto (FASHN). */
+/** POST /api/ai/try-on — inicia una prenda del probador y devuelve el id del trabajo en FASHN. */
 export async function POST(request: Request): Promise<Response> {
   return handleRoute(async () => {
     const user = await requireAiUser(request);
     const input = tryOnStepRequestSchema.parse(await request.json());
-    const body: TryOnStepResponse = await runTryOnStep(input, user.uid);
+    const body: TryOnStartResponse = await startTryOnStep(input, user.uid);
     return Response.json(body);
   });
 }

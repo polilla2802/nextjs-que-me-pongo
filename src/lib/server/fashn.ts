@@ -1,6 +1,14 @@
 import "server-only";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import Fashn, { APIError } from "fashn";
-import { TRY_ON_MODE_INFO, type TryOnMode, type TryOnStepRequest, type TryOnStepResponse } from "@/lib/schemas/tryon";
+import {
+  TRY_ON_MODE_INFO,
+  type TryOnMode,
+  type TryOnStartResponse,
+  type TryOnStatusRequest,
+  type TryOnStatusResponse,
+  type TryOnStepRequest,
+} from "@/lib/schemas/tryon";
 import { ApiError } from "./http";
 
 /** Modelo de try-on (decisión de la fase 0: tryon-max; tryon-v1.6 queda como alternativa). */
@@ -99,7 +107,7 @@ export function tryOnPrompt(garment: Pick<TryOnStepRequest["garment"], "category
 
 const V16_CATEGORY = { top: "tops", outerwear: "tops", bottom: "bottoms", onepiece: "one-pieces" } as const;
 
-type FashnParams = Parameters<Fashn["predictions"]["subscribe"]>[0];
+type FashnParams = Parameters<Fashn["predictions"]["run"]>[0];
 
 export function buildFashnParams(input: {
   modelUri: string;
@@ -158,47 +166,116 @@ function toApiError(error: unknown): ApiError {
   throw error;
 }
 
-/** Un paso del try-on: pone UNA prenda sobre la foto (FASHN cobra por prenda). */
-export async function runFashn(input: {
+// ── Iniciar y consultar (peticiones cortas; la app consulta el estado cada pocos segundos) ──
+//
+// Antes se esperaba la imagen en una sola petición con límite de 120 s. Si FASHN tardaba más, el servidor se
+// rendía pero FASHN seguía y cobraba la prenda sin que la persona viera el resultado. Ahora no hay límite fijo.
+
+type FashnStatus = Awaited<ReturnType<Fashn["predictions"]["status"]>>;
+
+function signingSecret(): string {
+  const secret = process.env.TRYON_SIGNING_SECRET?.trim() || process.env.FASHN_API_KEY?.trim();
+  if (!secret) throw new ApiError(500, "AI_MISCONFIGURED", "Falta FASHN_API_KEY en el servidor.");
+  return secret;
+}
+
+/** Firma el id del trabajo con el usuario: solo quien lo inició puede consultarlo. */
+export function signPrediction(uid: string, predictionId: string, secret = signingSecret()): string {
+  return createHmac("sha256", secret).update(`${uid}:${predictionId}`).digest("hex");
+}
+
+export function verifyPrediction(uid: string, predictionId: string, token: string, secret = signingSecret()): boolean {
+  const expected = Buffer.from(signPrediction(uid, predictionId, secret), "hex");
+  const received = Buffer.from(token, "hex");
+  return expected.length === received.length && timingSafeEqual(expected, received);
+}
+
+/** Motivos de FASHN en español (los intentos fallidos no se cobran). */
+function describeFashnFailure(error: FashnStatus["error"]): string {
+  switch (error?.name) {
+    case "PoseError":
+      return "FASHN no reconoció tu postura. Usa una foto de cuerpo completo, de frente y con los brazos un poco separados.";
+    case "ImageLoadError":
+      return "FASHN no pudo leer una de las fotos. Vuelve a subirla e intenta de nuevo.";
+    case "ContentModerationError":
+      return "FASHN rechazó una de las fotos por su contenido. Prueba con otra.";
+    default:
+      return "FASHN no pudo generar la imagen. Intenta de nuevo: los intentos fallidos no se cobran.";
+  }
+}
+
+/** Traduce el estado de FASHN a la respuesta para la app (función pura, se prueba sin red). */
+export function mapFashnStatus(status: Pick<FashnStatus, "status" | "output" | "error">, creditsHeader: string | null, mode: TryOnMode): TryOnStatusResponse | { status: "completed-url"; url: string; creditsUsed: number } {
+  if (status.status === "starting" || status.status === "in_queue" || status.status === "processing") return { status: status.status };
+  if (status.status === "completed") {
+    const output = status.output?.[0];
+    if (!output) return { status: "failed", message: describeFashnFailure(null) };
+    const creditsUsed = Number(creditsHeader) > 0 ? Number(creditsHeader) : TRY_ON_MODE_INFO[mode].credits;
+    // FASHN responde "data:image/jpg;…"; se normaliza al tipo estándar.
+    if (output.startsWith("data:")) return { status: "completed", image: output.replace(/^data:image\/jpg;/, "data:image/jpeg;"), creditsUsed };
+    return { status: "completed-url", url: output, creditsUsed };
+  }
+  if (status.status === "canceled" || status.status === "time_out") {
+    return { status: "failed", message: "FASHN canceló esta prenda. Intenta de nuevo: no se cobra." };
+  }
+  console.error("[fashn] falló", status.error);
+  return { status: "failed", message: describeFashnFailure(status.error) };
+}
+
+/** Inicia UNA prenda en FASHN (fotos ya en data URI) y devuelve el id del trabajo. */
+export async function startFashnPrediction(input: {
   modelUri: string;
   garmentUri: string;
   garment: TryOnStepRequest["garment"];
   mode: TryOnMode;
-}): Promise<TryOnStepResponse> {
+}): Promise<{ predictionId: string; model: string }> {
   const params = buildFashnParams(input);
-  const started = performance.now();
-  let result: Awaited<ReturnType<Fashn["predictions"]["subscribe"]>>;
+  let run: Awaited<ReturnType<Fashn["predictions"]["run"]>>;
   try {
-    result = await getClient().predictions.subscribe({ ...params, timeout: 120_000 });
+    run = await getClient().predictions.run(params);
   } catch (error) {
     throw toApiError(error);
   }
-  const output = result.output?.[0];
-  if (result.status !== "completed" || !output) {
-    console.error("[fashn] no se completó", result.status, result.error);
-    throw new ApiError(
-      502,
-      "TRYON_FAILED",
-      result.status === "time_out"
-        ? "El probador tardó demasiado. Intenta de nuevo."
-        : "El probador no pudo generar la imagen. Prueba con otra foto o prenda.",
-    );
+  if (!run.id || run.error) {
+    console.error("[fashn] no inició", run.error);
+    throw new ApiError(502, "TRYON_FAILED", "FASHN no pudo iniciar la prenda. Intenta de nuevo.");
   }
-  // FASHN responde "data:image/jpg;…"; se normaliza al tipo estándar.
-  const image = (output.startsWith("data:") ? output : await fetchAsDataUri(output)).replace(/^data:image\/jpg;/, "data:image/jpeg;");
-  const seconds = Math.round((performance.now() - started) / 100) / 10;
-  const creditsUsed = result.creditsUsed ?? TRY_ON_MODE_INFO[input.mode].credits;
-  console.info(`[fashn] ${params.model_name} ${input.mode} créditos=${creditsUsed} ${seconds}s`);
-  return { image, creditsUsed, model: params.model_name, seconds };
+  console.info(`[fashn] inició ${params.model_name} ${input.mode} ${run.id}`);
+  return { predictionId: run.id, model: params.model_name };
 }
 
-/** Valida y descarga las fotos (solo del usuario) y corre el paso en FASHN. */
-export async function runTryOnStep(input: TryOnStepRequest, uid: string): Promise<TryOnStepResponse> {
+/** Consulta un trabajo de FASHN; cuando termina devuelve la imagen y los créditos cobrados. */
+export async function fashnPredictionStatus(predictionId: string, mode: TryOnMode): Promise<TryOnStatusResponse> {
+  let result: { data: FashnStatus; response: Response };
+  try {
+    result = await getClient().predictions.status(predictionId).withResponse();
+  } catch (error) {
+    throw toApiError(error);
+  }
+  const mapped = mapFashnStatus(result.data, result.response.headers.get("x-fashn-credits-used"), mode);
+  if (mapped.status === "completed-url") {
+    return { status: "completed", image: await fetchAsDataUri(mapped.url), creditsUsed: mapped.creditsUsed };
+  }
+  if (mapped.status === "completed") console.info(`[fashn] terminó ${predictionId} créditos=${mapped.creditsUsed}`);
+  return mapped;
+}
+
+/** Valida y descarga las fotos (solo del usuario) e inicia la prenda en FASHN. */
+export async function startTryOnStep(input: TryOnStepRequest, uid: string): Promise<TryOnStartResponse> {
   ownStoragePath(input.garment.url, uid);
   if (input.model.kind === "photo") ownStoragePath(input.model.url, uid);
   const [garmentUri, modelUri] = await Promise.all([
     fetchAsDataUri(input.garment.url),
     input.model.kind === "photo" ? fetchAsDataUri(input.model.url) : Promise.resolve(input.model.image),
   ]);
-  return runFashn({ modelUri, garmentUri, garment: input.garment, mode: input.mode });
+  const { predictionId, model } = await startFashnPrediction({ modelUri, garmentUri, garment: input.garment, mode: input.mode });
+  return { predictionId, token: signPrediction(uid, predictionId), model };
+}
+
+/** Consulta una prenda iniciada por este mismo usuario. */
+export async function checkTryOnStep(input: TryOnStatusRequest, uid: string): Promise<TryOnStatusResponse> {
+  if (!verifyPrediction(uid, input.predictionId, input.token)) {
+    throw new ApiError(403, "BAD_REQUEST", "Ese try-on no es tuyo.");
+  }
+  return fashnPredictionStatus(input.predictionId, input.mode);
 }

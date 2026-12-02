@@ -1,12 +1,12 @@
 "use client";
 
-import { Check, Clock, RotateCcw, Sparkles, TriangleAlert, X } from "lucide-react";
+import { Check, Clock, Loader2, RotateCcw, Sparkles, TriangleAlert, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
-import { describeAiError, requestTryOnStep } from "@/lib/client/ai-fetch";
+import { AiRequestError, checkTryOnStep, describeAiError, startTryOnStep } from "@/lib/client/ai-fetch";
 import { describeSaveError } from "@/lib/data/garments";
 import { useGarments } from "@/lib/data/garments-context";
 import { useProfile } from "@/lib/data/profile-context";
@@ -24,8 +24,10 @@ import {
   optionalTryOnSlots,
   TRY_ON_MODE_INFO,
   TRY_ON_MODES,
+  TRY_ON_STATUS_LABELS,
   tryOnSequence,
   type TryOnMode,
+  type TryOnWaitingStatus,
 } from "@/lib/schemas/tryon";
 import { useTryOn, type TryOnRequest } from "@/lib/store/try-on";
 
@@ -60,6 +62,31 @@ export function TryOnBooth() {
 
 type Phase = "setup" | "running" | "done" | "error";
 
+/** Estado de cada prenda en la cabina de prueba. */
+type StepState =
+  | { kind: "pending" }
+  | { kind: "sending" }
+  | { kind: "waiting"; status: TryOnWaitingStatus; since: number }
+  | { kind: "done"; creditsUsed: number; seconds: number }
+  | { kind: "failed"; message: string };
+
+/** Trabajo en curso en FASHN: si tarda o se corta la conexión, se sigue esperando el mismo (no se cobra doble). */
+type Pending = { predictionId: string; token: string };
+
+const POLL_MS = 2000;
+/** Después de esto se pregunta si seguir esperando (FASHN no se puede cancelar: seguiría y cobraría). */
+const MAX_WAIT_MS = 5 * 60_000;
+const MAX_POLL_FAILURES = 5;
+
+/** Hora actual (fuera del componente: solo se usa en manejadores y efectos, no al renderizar). */
+function currentTime(): number {
+  return Date.now();
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
 const NO_GARMENTS: ReadonlyMap<string, Garment> = new Map();
 
 function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onClose: () => void; onLock: (locked: boolean) => void }) {
@@ -76,13 +103,15 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
   const [mode, setMode] = useState<TryOnMode>("balanced");
   const [optional, setOptional] = useState<Set<OutfitSlot>>(() => new Set(optionalTryOnSlots(request.items).filter((slot) => slot === "outerwear")));
   const [phase, setPhase] = useState<Phase>("setup");
-  const [step, setStep] = useState(0);
+  const [steps, setSteps] = useState<StepState[]>([]);
   const [image, setImage] = useState<string | null>(null);
   const [credits, setCredits] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; index: number; resumable: Pending | null } | null>(null);
   const [saveState, setSaveState] = useState<{ kind: "saving" | "saved" | "error"; text?: string; id?: string } | null>(null);
-  const [elapsed, setElapsed] = useState(0);
+  /** Reloj para mostrar cuántos segundos lleva la prenda en curso. */
+  const [now, setNow] = useState(0);
   const lastModel = useRef<string | null>(null);
+  const alive = useRef(true);
 
   const photo = photoFormality ? photos[photoFormality] : undefined;
   const sequence = useMemo(
@@ -91,12 +120,19 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
   );
   const estimated = estimateTryOnCredits(mode, sequence.length);
   const running = phase === "running";
+  const doneCount = steps.filter((state) => state.kind === "done").length;
+  const currentIndex = steps.findIndex((state) => state.kind === "sending" || state.kind === "waiting");
 
-  // Cronómetro mientras FASHN trabaja.
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (!running) return;
-    const started = Date.now();
-    const timer = window.setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000);
+    const timer = window.setInterval(() => setNow(currentTime()), 1000);
     return () => window.clearInterval(timer);
   }, [running]);
 
@@ -104,6 +140,10 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
     onLock(running);
     return () => onLock(false);
   }, [running, onLock]);
+
+  function updateStep(index: number, next: StepState) {
+    setSteps((list) => list.map((state, position) => (position === index ? next : state)));
+  }
 
   async function save(finalImage: string, usedCredits: number, model: string, garmentIds: string[]) {
     setSaveState({ kind: "saving" });
@@ -127,46 +167,111 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
     }
   }
 
-  /** Pone las prendas una por una desde `from`; cada paso usa el resultado anterior como foto. */
-  async function run(from: number) {
+  /** Consulta la prenda cada pocos segundos hasta que FASHN termine (sin peticiones largas que se cuelguen). */
+  async function waitForStep(
+    index: number,
+    pending: Pending,
+  ): Promise<{ ok: true; image: string; creditsUsed: number; seconds: number } | { ok: false; message: string; resumable: boolean }> {
+    const since = currentTime();
+    setNow(since);
+    updateStep(index, { kind: "waiting", status: "starting", since });
+    let failures = 0;
+    await sleep(POLL_MS);
+    while (alive.current) {
+      if (currentTime() - since > MAX_WAIT_MS) {
+        return {
+          ok: false,
+          resumable: true,
+          message: "FASHN está tardando más de lo normal con esta prenda. Puedes seguir esperando: no se cobra doble.",
+        };
+      }
+      try {
+        const status = await checkTryOnStep({ predictionId: pending.predictionId, token: pending.token, mode });
+        failures = 0;
+        if (status.status === "completed") {
+          return { ok: true, image: status.image, creditsUsed: status.creditsUsed, seconds: Math.round((currentTime() - since) / 1000) };
+        }
+        if (status.status === "failed") return { ok: false, resumable: false, message: status.message };
+        updateStep(index, { kind: "waiting", status: status.status, since });
+      } catch (failure) {
+        // Errores definitivos (firma inválida, llave mal configurada) no se reintentan.
+        if (failure instanceof AiRequestError && (failure.status === 403 || failure.code === "AI_MISCONFIGURED")) {
+          return { ok: false, resumable: false, message: describeAiError(failure) };
+        }
+        failures += 1;
+        if (failures >= MAX_POLL_FAILURES) {
+          return {
+            ok: false,
+            resumable: true,
+            message: "Se perdió la conexión con el servidor. La prenda sigue en FASHN: toca «Seguir esperando».",
+          };
+        }
+      }
+      await sleep(POLL_MS);
+    }
+    return { ok: false, resumable: true, message: "Se interrumpió la espera." };
+  }
+
+  /**
+   * Pone las prendas una por una desde `from`; cada paso usa el resultado anterior como foto.
+   * Con `resume` se sigue esperando un trabajo que ya está en FASHN (no se inicia otro ni se cobra doble).
+   */
+  async function run(from: number, resume?: Pending) {
     if (!photo || !sequence.length) return;
     setPhase("running");
     setError(null);
-    setElapsed(0);
     let current = from === 0 ? null : image;
     let total = from === 0 ? 0 : credits;
     if (from === 0) {
       setImage(null);
       setCredits(0);
+      setSteps(sequence.map((): StepState => ({ kind: "pending" })));
     }
     for (let index = from; index < sequence.length; index += 1) {
       const garment = byId.get(sequence[index].id);
       if (!garment) continue;
-      setStep(index);
-      const main = garment.photos[0];
-      try {
-        const result = await requestTryOnStep({
-          model: current ? { kind: "previous", image: current } : { kind: "photo", url: photo.url },
-          garment: { url: main.url, category: garment.category, type: garment.type, view: main.view, printPlacement: garment.printPlacement },
-          mode,
-        });
-        current = result.image;
-        total += result.creditsUsed;
-        lastModel.current = result.model;
-        setImage(result.image);
-        setCredits(total);
-      } catch (failure) {
-        setError(describeAiError(failure));
+      let pending: Pending;
+      if (resume && index === from) {
+        pending = resume;
+      } else {
+        updateStep(index, { kind: "sending" });
+        const main = garment.photos[0];
+        try {
+          const started = await startTryOnStep({
+            model: current ? { kind: "previous", image: current } : { kind: "photo", url: photo.url },
+            garment: { url: main.url, category: garment.category, type: garment.type, view: main.view, printPlacement: garment.printPlacement },
+            mode,
+          });
+          lastModel.current = started.model;
+          pending = { predictionId: started.predictionId, token: started.token };
+        } catch (failure) {
+          const message = describeAiError(failure);
+          updateStep(index, { kind: "failed", message });
+          setError({ message, index, resumable: null });
+          setPhase("error");
+          return;
+        }
+      }
+      const outcome = await waitForStep(index, pending);
+      if (!alive.current) return;
+      if (!outcome.ok) {
+        updateStep(index, { kind: "failed", message: outcome.message });
+        setError({ message: outcome.message, index, resumable: outcome.resumable ? pending : null });
         setPhase("error");
         return;
       }
+      current = outcome.image;
+      total += outcome.creditsUsed;
+      setImage(current);
+      setCredits(total);
+      updateStep(index, { kind: "done", creditsUsed: outcome.creditsUsed, seconds: outcome.seconds });
     }
     setPhase("done");
     if (current) void save(current, total, lastModel.current ?? "tryon-max", sequence.map((piece) => piece.id));
   }
 
   const windowImage = image ?? photo?.url ?? null;
-  const currentGarment = sequence[step] ? byId.get(sequence[step].id) : undefined;
+  const doneIds = sequence.filter((_, index) => steps[index]?.kind === "done").map((piece) => piece.id);
 
   return (
     <div className="flex flex-col">
@@ -183,7 +288,7 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
       </header>
 
       <div className="grid gap-6 p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-8">
-        <Booth image={windowImage} imageKey={image ? `paso-${step}-${credits}` : "foto"} running={running} />
+        <Booth image={windowImage} imageKey={image ? `paso-${doneCount}` : "foto"} running={running} />
 
         <div className="flex min-w-0 flex-col gap-5">
           {phase === "setup" && (
@@ -301,22 +406,17 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
             </>
           )}
 
+          {phase !== "setup" && <StepsList sequence={sequence} steps={steps} byId={byId} now={now} />}
+
           {running && (
-            <div role="status" aria-live="polite" className="flex flex-col gap-3">
+            <div role="status" aria-live="polite" className="flex flex-col gap-2">
               <p className="flex items-center gap-2 font-display text-lg font-extrabold uppercase tracking-wide">
                 <Sparkles className="size-5 text-accent" /> Vistiéndote…
               </p>
               <p className="text-sm">
-                Poniendo <strong>{currentGarment?.name ?? "la prenda"}</strong> ({step + 1} de {sequence.length})
+                Prenda {Math.max(currentIndex, 0) + 1} de {sequence.length}. Cada una tarda de 20 s a 2 min según la fila de FASHN.
               </p>
-              <ol className="flex gap-1.5" aria-hidden>
-                {sequence.map((piece, index) => (
-                  <li key={piece.id} className={cn("h-1.5 flex-1 rounded-full", index < step ? "bg-success" : index === step ? "bg-accent" : "bg-line")} />
-                ))}
-              </ol>
-              <p className="flex items-center gap-1.5 text-xs text-muted">
-                <Clock className="size-3.5" /> {elapsed} s · No cierres esta ventana.
-              </p>
+              <p className="text-xs text-muted">No cierres esta ventana: FASHN termina y cobra la prenda en curso aunque la cierres.</p>
             </div>
           )}
 
@@ -336,7 +436,7 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => image && void save(image, credits, lastModel.current ?? "tryon-max", sequence.map((piece) => piece.id))}
+                    onClick={() => image && void save(image, credits, lastModel.current ?? "tryon-max", doneIds)}
                   >
                     Reintentar
                   </Button>
@@ -353,23 +453,28 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
             </div>
           )}
 
-          {phase === "error" && (
+          {phase === "error" && error && (
             <div className="flex flex-col gap-3">
               <p role="alert" className="flex items-start gap-2 border border-danger/40 bg-danger/5 p-3 text-sm">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" /> {error}
+                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" /> {error.message}
               </p>
-              {step > 0 && <p className="text-xs text-muted">Ya se pusieron {pluralize(step, "prenda", "prendas")} ({pluralize(credits, "crédito", "créditos")}).</p>}
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => void run(step)}>
-                  <RotateCcw className="size-3.5" /> Reintentar{step > 0 ? " desde aquí" : ""}
-                </Button>
-                {step > 0 && image && (
+                {error.resumable ? (
+                  <Button size="sm" onClick={() => error.resumable && void run(error.index, error.resumable)}>
+                    <Clock className="size-3.5" /> Seguir esperando
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => void run(error.index)}>
+                    <RotateCcw className="size-3.5" /> Reintentar esta prenda
+                  </Button>
+                )}
+                {doneCount > 0 && image && (
                   <Button
                     size="sm"
                     variant="secondary"
                     onClick={() => {
                       setPhase("done");
-                      void save(image, credits, lastModel.current ?? "tryon-max", sequence.slice(0, step).map((piece) => piece.id));
+                      void save(image, credits, lastModel.current ?? "tryon-max", doneIds);
                     }}
                   >
                     Guardar lo que salió
@@ -379,11 +484,87 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
                   Cerrar
                 </Button>
               </div>
+              {error.resumable ? (
+                <p className="text-xs text-muted">FASHN no se puede cancelar: si cierras, termina esta prenda y la cobra.</p>
+              ) : (
+                <p className="text-xs text-muted">Los intentos que fallan en FASHN no se cobran.</p>
+              )}
             </div>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function describeStep(state: StepState, now: number): string {
+  switch (state.kind) {
+    case "pending":
+      return "Pendiente";
+    case "sending":
+      return "Enviando fotos…";
+    case "waiting":
+      return `${TRY_ON_STATUS_LABELS[state.status]}… ${Math.max(0, Math.round((now - state.since) / 1000))} s`;
+    case "done":
+      return `Lista · ${pluralize(state.creditsUsed, "crédito", "créditos")} · ${state.seconds} s`;
+    case "failed":
+      return "No se pudo";
+  }
+}
+
+/** Avance prenda por prenda: pendiente, enviando, en la fila de FASHN, vistiéndote, lista. */
+function StepsList({
+  sequence,
+  steps,
+  byId,
+  now,
+}: {
+  sequence: ReadonlyArray<{ slot: OutfitSlot; id: string }>;
+  steps: ReadonlyArray<StepState>;
+  byId: ReadonlyMap<string, Garment>;
+  now: number;
+}) {
+  return (
+    <ol aria-label="Avance" className="flex flex-col gap-2.5">
+      {sequence.map((piece, index) => {
+        const garment = byId.get(piece.id);
+        const state = steps[index] ?? { kind: "pending" };
+        const busy = state.kind === "sending" || state.kind === "waiting";
+        return (
+          <li key={piece.id} className="flex items-center gap-3">
+            <span
+              aria-hidden
+              className={cn(
+                "flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold",
+                state.kind === "done" && "border-success bg-success text-paper",
+                state.kind === "failed" && "border-danger bg-danger text-paper",
+                busy && "border-accent text-accent",
+                state.kind === "pending" && "border-line text-muted",
+              )}
+            >
+              {state.kind === "done" ? (
+                <Check className="size-3.5" />
+              ) : state.kind === "failed" ? (
+                <X className="size-3.5" />
+              ) : busy ? (
+                <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
+              ) : (
+                index + 1
+              )}
+            </span>
+            <span className="relative h-10 w-8 shrink-0 overflow-hidden bg-surface">
+              {garment && <Image src={garment.photos[0].thumbUrl} alt="" fill unoptimized sizes="32px" className="object-cover" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="line-clamp-1 text-sm">{garment?.name ?? "Prenda"}</span>
+              <span className={cn("block text-xs tabular-nums", state.kind === "failed" ? "text-danger" : "text-muted")}>
+                {describeStep(state, now)}
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

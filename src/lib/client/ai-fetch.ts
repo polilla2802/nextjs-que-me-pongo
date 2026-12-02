@@ -1,6 +1,6 @@
 import { getFirebaseAuth } from "@/lib/firebase/client";
 import type { ApiErrorBody, ApiErrorCode, GarmentAnalysisResponse, OutfitsRequest, OutfitsResponse } from "@/lib/schemas/api";
-import type { TryOnStepRequest, TryOnStepResponse } from "@/lib/schemas/tryon";
+import type { TryOnStartResponse, TryOnStatusRequest, TryOnStatusResponse, TryOnStepRequest } from "@/lib/schemas/tryon";
 import type { PreparedImage } from "./image";
 
 export class AiRequestError extends Error {
@@ -70,9 +70,14 @@ export function analyzeGarmentPhoto(image: PreparedImage, signal?: AbortSignal):
   );
 }
 
-/** Un paso del probador: FASHN pone una prenda sobre la foto (o sobre el resultado anterior). */
-export function requestTryOnStep(body: TryOnStepRequest, signal?: AbortSignal): Promise<TryOnStepResponse> {
-  return postAi<TryOnStepResponse>("/api/ai/try-on", body, { signal });
+/** Inicia una prenda del probador en FASHN (sobre la foto o sobre el resultado anterior). */
+export function startTryOnStep(body: TryOnStepRequest, signal?: AbortSignal): Promise<TryOnStartResponse> {
+  return postAi<TryOnStartResponse>("/api/ai/try-on", body, { signal });
+}
+
+/** Consulta cómo va esa prenda; al terminar trae la imagen y los créditos cobrados. */
+export function checkTryOnStep(body: TryOnStatusRequest, signal?: AbortSignal): Promise<TryOnStatusResponse> {
+  return postAi<TryOnStatusResponse>("/api/ai/try-on/status", body, { signal });
 }
 
 /** La Cabina: pide hasta 3 outfits (Claude Sonnet con las fichas de texto de las prendas). */
