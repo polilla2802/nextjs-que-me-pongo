@@ -27,6 +27,8 @@ type Context = {
   avoidIds: ReadonlySet<string>;
   /** Firmas de los outfits que ya vio, para no repetirlos. */
   previousSignatures: ReadonlySet<string>;
+  /** Cuántos outfits devolver como máximo (por defecto 3). */
+  limit?: number;
 };
 
 /** Si la IA se cuela un id ("la playera p3"), lo cambia por el nombre de la prenda. */
@@ -108,7 +110,7 @@ export function sanitizeOutfits(raw: AiOutfits, ctx: Context): { outfits: Sugges
   }
 
   // Solo si la IA repitió todo, se muestran los repetidos antes que nada.
-  const result = (outfits.length ? outfits : repeats).slice(0, MAX_SUGGESTED_OUTFITS);
+  const result = (outfits.length ? outfits : repeats).slice(0, ctx.limit ?? MAX_SUGGESTED_OUTFITS);
   const seenPieces = new Set<string>();
   const missingPieces: MissingPiece[] = [];
   for (const piece of raw.missingPieces) {
