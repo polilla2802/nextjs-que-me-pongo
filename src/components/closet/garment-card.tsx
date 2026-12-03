@@ -2,7 +2,10 @@
 
 import { Check, Heart, Plus } from "lucide-react";
 import Link from "next/link";
+import { useMemo } from "react";
 import { cn } from "@/components/ui/cn";
+import { GradeBadge } from "@/components/ui/grade-badge";
+import { currentGarmentReview } from "@/lib/cabina/analysis";
 import { costPerUse, describeTimesWorn, isNewGarment, isUnused } from "@/lib/closet/stats";
 import { formatMXN } from "@/lib/format";
 import { COLOR_FAMILY_INFO } from "@/lib/schemas/enums";
@@ -27,6 +30,8 @@ export function GarmentCard({ garment, today, isTopWorn, inTray, onToggleTray, o
     ? garment.colors.slice(0, 3).map((color) => color.hex)
     : garment.colorFamilies.map((family) => COLOR_FAMILY_INFO[family].hex);
   const sizes = "(min-width: 1280px) 22vw, (min-width: 640px) 30vw, 48vw";
+  // La calificación del estilista, si su análisis corresponde a la prenda como está ahora (como en la tarjeta del outfit).
+  const review = useMemo(() => currentGarmentReview(garment), [garment]);
 
   return (
     <article className="flex flex-col gap-2">
@@ -95,9 +100,12 @@ export function GarmentCard({ garment, today, isTopWorn, inTray, onToggleTray, o
 
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <Link href={href} className="line-clamp-2 text-sm leading-snug hover:underline sm:line-clamp-1">
-            {garment.name}
-          </Link>
+          <div className="flex items-start gap-1.5">
+            <Link href={href} className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug hover:underline sm:line-clamp-1">
+              {garment.name}
+            </Link>
+            {review && <GradeBadge grade={review.grade} title={`Calificación del estilista: ${review.verdict}`} />}
+          </div>
           <p className="text-xs text-muted">{describeTimesWorn(garment)}</p>
           {garment.priceMXN != null && (
             <p className="mt-0.5 text-sm font-bold text-accent">

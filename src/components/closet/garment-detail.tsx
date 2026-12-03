@@ -9,7 +9,7 @@ import { cn } from "@/components/ui/cn";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GradeBadge } from "@/components/ui/grade-badge";
 import { DetailSkeleton } from "@/components/ui/skeletons";
-import { toAiCatalogItem } from "@/lib/cabina/catalog";
+import { currentGarmentReview } from "@/lib/cabina/analysis";
 import { ImagePrepError, prepareGarmentImage } from "@/lib/client/image";
 import { useToday } from "@/lib/client/use-today";
 import { costPerUse, isNewGarment, lastWornDate, timesWorn, wornOn } from "@/lib/closet/stats";
@@ -53,7 +53,6 @@ import {
   type GarmentFormValues,
   type PhotoView,
 } from "@/lib/schemas/garment";
-import { garmentReviewMatches } from "@/lib/schemas/garment-review";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
 import { GarmentAnalysis } from "./garment-analysis";
 import { GarmentForm, toFieldErrors, type GarmentFormErrors } from "./garment-form";
@@ -130,7 +129,7 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
   const shownIndex = Math.min(photoIndex, garment.photos.length - 1);
   const shownPhoto = garment.photos[shownIndex];
   // La calificación del estilista, si su análisis corresponde a la prenda como está ahora.
-  const currentReview = garment.analysis && garmentReviewMatches(garment.analysis, toAiCatalogItem(garment)) ? garment.analysis : null;
+  const review = currentGarmentReview(garment);
 
   async function runPhoto(status: string, action: () => Promise<void>, success?: string) {
     setPhotoBusy(status);
@@ -367,10 +366,10 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
                 {GARMENT_TYPE_NAMES[garment.type]} · {FORMALITY_LABELS[garment.formality]}
               </p>
               <h1 className="mt-1 font-display text-xl font-extrabold uppercase tracking-wide sm:text-2xl md:text-3xl">{garment.name}</h1>
-              {currentReview && (
+              {review && (
                 <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                  <GradeBadge grade={currentReview.grade} size="lg" title="Calificación del estilista" />
-                  <span className="text-muted">/10 · {currentReview.verdict}</span>
+                  <GradeBadge grade={review.grade} size="lg" title="Calificación del estilista" />
+                  <span className="text-muted">/10 · {review.verdict}</span>
                 </p>
               )}
             </div>

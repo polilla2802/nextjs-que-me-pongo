@@ -1,5 +1,6 @@
 import { COLOR_FAMILY_INFO, FORMALITIES, FORMALITY_LABELS, type ColorFamily, type Formality, type Season } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
+import { garmentReviewMatches, type GarmentReview } from "@/lib/schemas/garment-review";
 import {
   hasOutfitBase,
   outfitGarmentIds,
@@ -130,6 +131,11 @@ export function gradeColor(grade: number, ok = true): GradeColor {
   if (shown < 5) return "orange";
   if (shown < 7.5) return "yellow";
   return "green";
+}
+
+/** El análisis guardado del estilista para la prenda, si corresponde a su ficha y su estado actuales; null si es de antes. */
+export function currentGarmentReview(garment: Garment): GarmentReview | null {
+  return garment.analysis && garmentReviewMatches(garment.analysis, toAiCatalogItem(garment)) ? garment.analysis : null;
 }
 
 export type GradeTone = "great" | "good" | "fair" | "poor" | "broken";

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeOutfit,
   canAnalyze,
+  currentGarmentReview,
   describeColors,
   formatGrade,
   gradeColor,
@@ -12,7 +13,9 @@ import {
   outfitTips,
   type OutfitContext,
 } from "@/lib/cabina/analysis";
+import { toAiCatalogItem } from "@/lib/cabina/catalog";
 import type { Garment } from "@/lib/schemas/garment";
+import { garmentFingerprint, type GarmentReview } from "@/lib/schemas/garment-review";
 import { makeGarment } from "./fixtures";
 
 const byIdOf = (...garments: Garment[]) => new Map(garments.map((garment) => [garment.id, garment]));
@@ -118,5 +121,12 @@ describe("Analizar mi outfit", () => {
     expect(gradeColor(7.46)).toBe("green");
     // Si rompe una regla dura va en rojo aunque el número sea alto.
     expect(gradeColor(7.8, false)).toBe("red");
+  });
+
+  it("calificación del estilista de una prenda: solo si corresponde a como está ahora", () => {
+    const review = { grade: 8.2, verdict: "Muy versátil", fingerprint: garmentFingerprint(toAiCatalogItem(tee)) } as GarmentReview;
+    expect(currentGarmentReview({ ...tee, analysis: review })?.grade).toBe(8.2);
+    expect(currentGarmentReview({ ...tee, analysis: review, name: "Playera blanca nueva" })).toBeNull();
+    expect(currentGarmentReview({ ...tee, analysis: null })).toBeNull();
   });
 });
