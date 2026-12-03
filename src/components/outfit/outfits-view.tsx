@@ -107,10 +107,17 @@ export function OutfitsView() {
           guárdalas como outfit.
         </EmptyState>
       ) : (
-        <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+        // En el celular, 2 columnas como el clóset; si solo hay un outfit, ocupa todo el ancho.
+        <ul
+          className={cn(
+            "grid gap-x-3 gap-y-7 sm:grid-cols-2 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-3",
+            outfits.outfits.length === 1 ? "grid-cols-1" : "grid-cols-2",
+          )}
+        >
           {outfits.outfits.map((outfit) => (
             <li key={outfit.id}>
               <OutfitCard
+                compact={outfits.outfits.length > 1}
                 outfit={outfit}
                 byId={byId}
                 today={today}
@@ -145,6 +152,8 @@ export function OutfitsView() {
 }
 
 type CardProps = {
+  /** En el celular va en media columna: sin la explicación y con botones de solo ícono. */
+  compact: boolean;
   outfit: SavedOutfit;
   byId: ReadonlyMap<string, Garment>;
   today: string;
@@ -160,7 +169,21 @@ type CardProps = {
   onDelete: () => void;
 };
 
-function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, tryOns, onTryOn, onLoadTray, onAskDelete, onCancelDelete, onDelete }: CardProps) {
+function OutfitCard({
+  compact,
+  outfit,
+  byId,
+  today,
+  busy,
+  confirming,
+  onToggleWorn,
+  tryOns,
+  onTryOn,
+  onLoadTray,
+  onAskDelete,
+  onCancelDelete,
+  onDelete,
+}: CardProps) {
   const href = `/outfits/${outfit.id}`;
   const ids = outfitGarmentIds(outfit.items);
   const pieces = ids.map((id) => byId.get(id) ?? null);
@@ -170,6 +193,9 @@ function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, tryOn
   const created = outfit.createdAt ? localDateKey(outfit.createdAt) : null;
   // Portada: la foto más reciente que corresponde a las prendas actuales (si se editó, las viejas no cuentan).
   const cover = tryOns.find((record) => tryOnMatchesOutfit(record, outfit.items)) ?? null;
+  // En media columna (celular), los botones muestran solo su ícono; el texto queda para lectores de pantalla.
+  const label = compact ? "max-sm:sr-only" : undefined;
+  const iconButton = compact ? "max-sm:w-9 max-sm:px-0" : undefined;
   // Calificación del estilista, si su análisis sigue correspondiendo a las prendas y la ocasión actuales.
   const analysis = currentReview(outfit, byId);
   const meta = [
@@ -220,13 +246,15 @@ function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, tryOn
           </span>
           {meta && <span className="text-muted">{meta}</span>}
         </p>
-        <h2 className="flex items-start justify-between gap-2 font-semibold">
+        <h2 className={cn("flex items-start justify-between gap-2 font-semibold", compact && "max-sm:text-sm max-sm:leading-snug")}>
           <Link href={href} className="min-w-0 hover:underline">
             {outfit.title}
           </Link>
           {analysis && <GradeBadge grade={analysis.grade} ok={analysis.rulesOk} title={`Calificación del estilista: ${analysis.verdict}`} />}
         </h2>
-        {outfit.explanation && <p className="mt-1 line-clamp-3 text-sm text-ink/75">{outfit.explanation}</p>}
+        {outfit.explanation && (
+          <p className={cn("mt-1 line-clamp-3 text-sm text-ink/75", compact && "max-sm:hidden")}>{outfit.explanation}</p>
+        )}
         <p className="mt-1 text-xs text-muted">
           {pluralize(ids.length, "prenda", "prendas")}
           {missing > 0 && ` (${missing} eliminada${missing === 1 ? "" : "s"})`}
@@ -239,23 +267,30 @@ function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, tryOn
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant={wornToday ? "secondary" : "primary"} aria-pressed={wornToday} disabled={busy || today === ""} onClick={() => onToggleWorn(!wornToday)}>
+      <div className={cn("flex flex-wrap items-center", compact ? "gap-1.5 sm:gap-2" : "gap-2")}>
+        <Button
+          size="sm"
+          variant={wornToday ? "secondary" : "primary"}
+          aria-pressed={wornToday}
+          disabled={busy || today === ""}
+          onClick={() => onToggleWorn(!wornToday)}
+          className={iconButton}
+        >
           {wornToday ? <Check className="size-3.5" /> : <CalendarCheck className="size-3.5" />}
-          {wornToday ? "Usado hoy" : "Lo usé hoy"}
+          <span className={label}>{wornToday ? "Usado hoy" : "Lo usé hoy"}</span>
         </Button>
-        <Button size="sm" variant="accent" onClick={onTryOn} disabled={busy || missing === ids.length}>
-          <Sparkles className="size-3.5" /> {tryOns.length ? "Volver a probar" : "Probármelo"}
+        <Button size="sm" variant="accent" onClick={onTryOn} disabled={busy || missing === ids.length} className={iconButton}>
+          <Sparkles className="size-3.5" /> <span className={label}>{tryOns.length ? "Volver a probar" : "Probármelo"}</span>
         </Button>
-        <Button size="sm" variant="secondary" onClick={onLoadTray} disabled={busy}>
-          <ShoppingBag className="size-3.5" /> A la charola
+        <Button size="sm" variant="secondary" onClick={onLoadTray} disabled={busy} className={iconButton}>
+          <ShoppingBag className="size-3.5" /> <span className={label}>A la charola</span>
         </Button>
         <button
           type="button"
           onClick={onAskDelete}
           disabled={busy}
           aria-label={`Eliminar ${outfit.title}`}
-          className="ml-auto p-2 text-muted hover:text-danger disabled:opacity-40"
+          className={cn("ml-auto text-muted hover:text-danger disabled:opacity-40", compact ? "p-1.5 sm:p-2" : "p-2")}
         >
           <Trash2 className="size-4" />
         </button>

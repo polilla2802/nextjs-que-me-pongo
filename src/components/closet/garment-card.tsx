@@ -18,10 +18,12 @@ type Props = {
   inTray: boolean;
   onToggleTray: () => void;
   onToggleFavorite: () => void;
+  /** Es la única tarjeta y en el celular ocupa todo el ancho: usa las fotos grandes. */
+  wide?: boolean;
 };
 
 /** Tarjeta de producto de la tienda: fotos 3:4, insignias, uso, precio y botón "+ outfit". */
-export function GarmentCard({ garment, today, isTopWorn, inTray, onToggleTray, onToggleFavorite }: Props) {
+export function GarmentCard({ garment, today, isTopWorn, inTray, onToggleTray, onToggleFavorite, wide = false }: Props) {
   const href = `/closet/${garment.id}`;
   const cost = costPerUse(garment);
   const { photos } = garment;
@@ -32,7 +34,8 @@ export function GarmentCard({ garment, today, isTopWorn, inTray, onToggleTray, o
   // En la compu, al pasar el mouse sobre la primera se ve la segunda (como en la tienda): las bolitas lo reflejan.
   const hoverSwap = many && active === 0;
   const unused = isUnused(garment, today);
-  const sizes = "(min-width: 1280px) 22vw, (min-width: 640px) 30vw, 48vw";
+  const sizes = wide ? "(min-width: 640px) 30vw, 100vw" : "(min-width: 1280px) 22vw, (min-width: 640px) 30vw, 48vw";
+  const srcOf = (photo: (typeof photos)[number]) => (wide ? photo.url : photo.thumbUrl);
   // La calificación del estilista, si su análisis corresponde a la prenda como está ahora (como en la tarjeta del outfit).
   const review = useMemo(() => currentGarmentReview(garment), [garment]);
 
@@ -54,7 +57,7 @@ export function GarmentCard({ garment, today, isTopWorn, inTray, onToggleTray, o
           {photos.map((photo, position) => (
             <div key={`${position}-${photo.id}`} className="relative h-full w-full shrink-0 snap-start snap-always">
               <GarmentPhoto
-                src={photo.thumbUrl}
+                src={srcOf(photo)}
                 alt=""
                 width={photo.width}
                 height={photo.height}
@@ -64,7 +67,7 @@ export function GarmentCard({ garment, today, isTopWorn, inTray, onToggleTray, o
               {/* Al pasar el mouse se ve la segunda foto (p. ej. la espalda). En el celular no aplica: ahí se desliza. */}
               {many && position === 0 && (
                 <GarmentPhoto
-                  src={photos[1].thumbUrl}
+                  src={srcOf(photos[1])}
                   alt=""
                   width={photos[1].width}
                   height={photos[1].height}

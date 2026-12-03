@@ -225,10 +225,17 @@ export function ClosetView() {
             )}
 
             {visible.length > 0 ? (
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 md:gap-x-5 xl:grid-cols-4">
+              // En el celular, 2 columnas; si solo hay una prenda, ocupa todo el ancho.
+              <ul
+                className={cn(
+                  "grid gap-x-3 gap-y-7 sm:grid-cols-3 md:gap-x-5 xl:grid-cols-4",
+                  visible.length === 1 ? "grid-cols-1" : "grid-cols-2",
+                )}
+              >
                 {visible.map((garment) => (
                   <li key={garment.id}>
                     <GarmentCard
+                      wide={visible.length === 1}
                       garment={garment}
                       today={today}
                       isTopWorn={garment.id === topWornId}
