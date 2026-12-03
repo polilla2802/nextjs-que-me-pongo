@@ -6,9 +6,10 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { RulesBreakdown } from "@/components/outfit/rules-check";
 import { swatchBackground } from "@/components/ui/color-swatches";
 import { GradeBadge } from "@/components/ui/grade-badge";
-import { formatGrade, gradeColor, inferFormality, scoreToGrade } from "@/lib/cabina/analysis";
+import { analyzeOutfit, canAnalyze, formatGrade, gradeColor, inferFormality, outfitGrade, scoreToGrade } from "@/lib/cabina/analysis";
 import { toAiCatalogItem, toAiProfile, toCatalogKeeping } from "@/lib/cabina/catalog";
 import { GARMENT_PART_MAX, scoreGarment, type GarmentCheck } from "@/lib/cabina/garment-rules";
 import { describeAiError, requestGarmentReview } from "@/lib/client/ai-fetch";
@@ -22,6 +23,7 @@ import { useCurrentUser } from "@/lib/firebase/auth-context";
 import { formatApproxMXN } from "@/lib/format";
 import {
   COLOR_FAMILY_INFO,
+  FORMALITY_LABELS,
   GARMENT_CONDITION_INFO,
   GARMENT_TYPES,
   OCCASION_LABELS,
@@ -94,6 +96,7 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
   const tray = useOutfitTray();
   const garments = garmentsState.status === "ready" ? garmentsState.garments : NO_GARMENTS;
   const byId = garmentsState.status === "ready" ? garmentsState.byId : NO_GARMENTS_BY_ID;
+  const profile = profileState.status === "ready" ? profileState.profile : NO_PROFILE;
   const { check, rulesGrade } = useGarmentRulesCheck(garment);
   const item = useMemo(() => toAiCatalogItem(garment), [garment]);
   const [run, setRun] = useState<Run>({ status: "idle" });
@@ -256,50 +259,22 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
             <ul className="mt-2 flex flex-col gap-3">
               {combos.map((combo) => {
                 const signature = outfitSignature(combo.items);
-                const savedId = savedCombos[signature];
                 return (
-                  <li key={signature} className="flex flex-col gap-2 border border-line p-3">
-                    <div className="flex gap-1.5">
-                      {outfitGarmentIds(combo.items).map((id) => {
-                        const piece = byId.get(id);
-                        return piece ? (
-                          <Link
-                            key={id}
-                            href={`/closet/${id}`}
-                            aria-label={piece.name}
-                            className={cn("relative h-16 w-12 shrink-0 overflow-hidden bg-surface", id === garment.id && "ring-2 ring-accent")}
-                          >
-                            <Image src={piece.photos[0].thumbUrl} alt="" fill unoptimized sizes="48px" className="object-cover" />
-                          </Link>
-                        ) : null;
-                      })}
-                    </div>
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-semibold">{combo.title}</p>
-                      <GradeBadge grade={combo.rulesGrade} title="Calificación de las reglas" />
-                    </div>
-                    {combo.reason && <p className="text-sm text-ink/80">{combo.reason}</p>}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          tray.replace(combo.items);
-                          tray.setOpen(true);
-                        }}
-                      >
-                        <ShoppingBag className="size-3.5" /> A la charola
-                      </Button>
-                      {savedId ? (
-                        <Link href={`/outfits/${savedId}`} className="flex items-center gap-1 text-xs font-semibold text-success underline">
-                          <Check className="size-3.5" /> Guardado · ver outfit
-                        </Link>
-                      ) : (
-                        <Button size="sm" onClick={() => void saveCombo(combo)} disabled={comboBusy === signature}>
-                          <Bookmark className="size-3.5" /> {comboBusy === signature ? "Guardando…" : "Guardar outfit"}
-                        </Button>
-                      )}
-                    </div>
+                  <li key={signature}>
+                    <ComboCard
+                      combo={combo}
+                      garment={garment}
+                      byId={byId}
+                      today={today}
+                      profile={profile}
+                      savedId={savedCombos[signature] ?? null}
+                      saving={comboBusy === signature}
+                      onTray={() => {
+                        tray.replace(combo.items);
+                        tray.setOpen(true);
+                      }}
+                      onSave={() => void saveCombo(combo)}
+                    />
                   </li>
                 );
               })}
@@ -340,6 +315,90 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
         </div>
       </div>
     </section>
+  );
+}
+
+type ComboCardProps = {
+  combo: GarmentCombo;
+  garment: Garment;
+  byId: ReadonlyMap<string, Garment>;
+  today: string;
+  profile: ProfileDraft;
+  savedId: string | null;
+  saving: boolean;
+  onTray: () => void;
+  onSave: () => void;
+};
+
+/**
+ * Un outfit que propuso el estilista con la prenda. Su número es la calificación de las reglas de moda (sin IA):
+ * el servidor lo califica para la formalidad de la prenda y sin temporada. Aquí se vuelve a calcular igual,
+ * con el clóset y los colores de ahora, para poder explicar de dónde sale.
+ */
+function ComboCard({ combo, garment, byId, today, profile, savedId, saving, onTray, onSave }: ComboCardProps) {
+  const check = useMemo(
+    () => (canAnalyze(combo.items, byId) ? analyzeOutfit(combo.items, byId, { formality: garment.formality, season: null, today, profile }) : null),
+    [combo.items, byId, garment.formality, today, profile],
+  );
+  const grade = check ? outfitGrade(check) : combo.rulesGrade;
+  const changed = check != null && Math.abs(grade - combo.rulesGrade) >= 0.05;
+
+  return (
+    <div className="flex flex-col gap-2 border border-line p-3">
+      <div className="flex gap-1.5">
+        {outfitGarmentIds(combo.items).map((id) => {
+          const piece = byId.get(id);
+          return piece ? (
+            <Link
+              key={id}
+              href={`/closet/${id}`}
+              aria-label={piece.name}
+              className={cn("relative h-16 w-12 shrink-0 overflow-hidden bg-surface", id === garment.id && "ring-2 ring-accent")}
+            >
+              <Image src={piece.photos[0].thumbUrl} alt="" fill unoptimized sizes="48px" className="object-cover" />
+            </Link>
+          ) : null;
+        })}
+      </div>
+      <div className="flex items-start justify-between gap-2">
+        <p className="font-semibold">{combo.title}</p>
+        <GradeBadge grade={grade} ok={check?.ok ?? true} title="Calificación de las reglas de moda (sin IA)" />
+      </div>
+      {combo.reason && <p className="text-sm text-ink/80">{combo.reason}</p>}
+      {check && (
+        <details>
+          <summary className="cursor-pointer text-xs font-semibold text-muted hover:text-ink">¿De dónde sale el {formatGrade(grade)}?</summary>
+          <div className="mt-2 flex flex-col gap-3 border-l-2 border-line pl-3">
+            <p className="text-xs text-muted">
+              Es la calificación de las reglas de La Cabina (sin IA): el estilista eligió las prendas, pero no le pone número a
+              cada outfit. Se califica para {FORMALITY_LABELS[garment.formality].toLowerCase()}, la formalidad de esta prenda, y
+              sin temporada. Sale de sumar estos puntos (hasta 10):
+            </p>
+            {changed && (
+              <p className="text-xs text-muted">
+                Al analizar la prenda salió {formatGrade(combo.rulesGrade)}: cambió porque editaste alguna de sus prendas o tus
+                colores favoritos.
+              </p>
+            )}
+            <RulesBreakdown check={check} items={combo.items} byId={byId} target={garment.formality} />
+          </div>
+        </details>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="secondary" onClick={onTray}>
+          <ShoppingBag className="size-3.5" /> A la charola
+        </Button>
+        {savedId ? (
+          <Link href={`/outfits/${savedId}`} className="flex items-center gap-1 text-xs font-semibold text-success underline">
+            <Check className="size-3.5" /> Guardado · ver outfit
+          </Link>
+        ) : (
+          <Button size="sm" onClick={onSave} disabled={saving}>
+            <Bookmark className="size-3.5" /> {saving ? "Guardando…" : "Guardar outfit"}
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
