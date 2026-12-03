@@ -4,9 +4,11 @@ import {
   CalendarCheck,
   Check,
   ExternalLink,
+  History,
   Lightbulb,
   Pencil,
   SearchX,
+  Share2,
   ShoppingBag,
   Sparkles,
   Trash2,
@@ -17,13 +19,16 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useLayoutEffect, useMemo, useState } from "react";
 import { GarmentPhoto } from "@/components/closet/garment-photo";
+import { ShareDialog } from "@/components/share/share-dialog";
+import { OutdatedTryOnBadge } from "@/components/tryon/outdated-badge";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/choice-chips";
 import { cn } from "@/components/ui/cn";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TextField } from "@/components/ui/field";
+import { GradeBadge } from "@/components/ui/grade-badge";
 import { DetailSkeleton } from "@/components/ui/skeletons";
-import { currentReview, formatGrade, inferFormality } from "@/lib/cabina/analysis";
+import { currentReview, inferFormality } from "@/lib/cabina/analysis";
 import { useToday } from "@/lib/client/use-today";
 import { describeSaveError } from "@/lib/data/garments";
 import { useGarments } from "@/lib/data/garments-context";
@@ -117,13 +122,15 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
   const [message, setMessage] = useState<Message | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmTryOnId, setConfirmTryOnId] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
 
-  // Al ocultarse la página (navegación con <Activity>), no conservar avisos ni confirmaciones viejas.
+  // Al ocultarse la página (navegación con <Activity>), no conservar avisos, confirmaciones ni ventanas abiertas.
   useLayoutEffect(
     () => () => {
       setMessage(null);
       setConfirmingDelete(false);
       setConfirmTryOnId(null);
+      setSharing(false);
     },
     [],
   );
@@ -291,7 +298,7 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
               <RulesCheck items={draft.items} byId={byId} today={today} formality={draft.formality} season={draft.season} />
 
               {itemsChanged && records.length > 0 && (
-                <p className="text-xs text-muted">Las fotos del probador que ya tienes quedarán como de la versión anterior.</p>
+                <p className="text-xs text-muted">Tus fotos del probador no se borran, pero quedarán marcadas como desactualizadas.</p>
               )}
               <StatusMessage message={message} />
               <div className="flex flex-wrap-reverse items-center justify-between gap-3 border-t border-line pt-4">
@@ -322,8 +329,8 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
                 </p>
                 <h1 className="mt-2 font-display text-xl font-extrabold uppercase tracking-wide sm:text-2xl md:text-3xl">{outfit.title}</h1>
                 {analysis && (
-                  <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm">
-                    <span className="font-mono text-2xl font-bold">{formatGrade(analysis.grade)}</span>
+                  <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    <GradeBadge grade={analysis.grade} ok={analysis.rulesOk} size="lg" title="Calificación del estilista" />
                     <span className="text-muted">/10 · {analysis.verdict}</span>
                   </p>
                 )}
@@ -366,7 +373,11 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
                 >
                   <ShoppingBag className="size-3.5" /> A la charola
                 </Button>
+                <Button size="sm" variant="secondary" onClick={() => setSharing(true)} disabled={busy}>
+                  <Share2 className="size-3.5" /> Compartir
+                </Button>
               </div>
+              {sharing && <ShareDialog kind="outfit" outfit={outfit} byId={byId} tryOn={cover} onClose={() => setSharing(false)} />}
               {wornToday && <p className="-mt-2 text-xs text-muted">¿Te equivocaste? Vuelve a tocar “Usado hoy” para desmarcarlo.</p>}
               <StatusMessage message={message} />
 
@@ -546,7 +557,13 @@ function OutfitHero({
         })}
       </div>
       {hasOlder && (
-        <p className="text-xs text-muted">Tus fotos del probador son de una versión anterior de este outfit. Pruébatelo de nuevo para verlo como quedó.</p>
+        <p className="flex items-start gap-1.5 text-xs text-muted">
+          <History className="mt-px size-3.5 shrink-0" aria-hidden />
+          <span>
+            Tus fotos del probador de este outfit están desactualizadas: son de antes de que cambiaras sus prendas. Siguen abajo; pruébatelo de
+            nuevo para verlo como quedó.
+          </span>
+        </p>
       )}
     </div>
   );
@@ -633,11 +650,7 @@ function TryOnPhotos({
                       Portada
                     </span>
                   )}
-                  {!current && (
-                    <span className="pointer-events-none absolute left-2 top-2 bg-paper/90 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
-                      Versión anterior
-                    </span>
-                  )}
+                  {!current && <OutdatedTryOnBadge className="absolute left-2 top-2" />}
                   <span className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-paper/90 opacity-0 transition-opacity group-hover:opacity-100">
                     <ExternalLink className="size-3.5" />
                   </span>

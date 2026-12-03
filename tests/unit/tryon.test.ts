@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { OutfitItems } from "@/lib/schemas/outfit";
 import {
   estimateTryOnCredits,
   groupTryOnsByOutfit,
@@ -66,16 +67,29 @@ describe("orden y costo del try-on", () => {
     expect(map.size).toBe(2);
   });
 
-  it("una foto es de una versión anterior si se cambió una prenda que se probó", () => {
+  it("una foto queda desactualizada si se agrega, quita o cambia cualquier prenda del outfit", () => {
+    const outfit = { top: "t", bottom: "b", footwear: "f", accessories: ["reloj"] };
+    const photoOf = (items: OutfitItems) => ({ items, garmentIds: ["t", "b"] });
+    // Al día: las mismas prendas, aunque el calzado no se haya probado (es opcional al probar).
+    expect(tryOnMatchesOutfit(photoOf(outfit), outfit)).toBe(true);
+    // Después de la foto se agregó el calzado o un accesorio, aunque no salgan en la foto.
+    expect(tryOnMatchesOutfit(photoOf({ top: "t", bottom: "b", accessories: ["reloj"] }), outfit)).toBe(false);
+    expect(tryOnMatchesOutfit(photoOf({ top: "t", bottom: "b", footwear: "f", accessories: [] }), outfit)).toBe(false);
+    // Se quitó la chamarra o se cambió la playera.
+    expect(tryOnMatchesOutfit(photoOf({ ...outfit, outerwear: "chamarra" }), outfit)).toBe(false);
+    expect(tryOnMatchesOutfit(photoOf({ ...outfit, top: "t-vieja" }), outfit)).toBe(false);
+    // Si se deshace la edición, vuelve a estar al día.
+    expect(tryOnMatchesOutfit(photoOf({ bottom: "b", accessories: ["reloj"], footwear: "f", top: "t" }), outfit)).toBe(true);
+  });
+
+  it("un registro sin las prendas del outfit se juzga por las que se probaron", () => {
     const outfit = { top: "t", bottom: "b", footwear: "f", accessories: [] };
-    // Sin calzado sigue valiendo: calzado, gorra y chamarra son opcionales al probar.
-    expect(tryOnMatchesOutfit({ garmentIds: ["t", "b"] }, outfit)).toBe(true);
-    expect(tryOnMatchesOutfit({ garmentIds: ["t", "b", "f"] }, outfit)).toBe(true);
-    // Se cambió la playera, o se quitó la chamarra que salía en la foto.
-    expect(tryOnMatchesOutfit({ garmentIds: ["t-vieja", "b"] }, outfit)).toBe(false);
-    expect(tryOnMatchesOutfit({ garmentIds: ["t", "b", "chamarra"] }, outfit)).toBe(false);
+    const none = { accessories: [] };
+    expect(tryOnMatchesOutfit({ items: none, garmentIds: ["t", "b"] }, outfit)).toBe(true);
+    expect(tryOnMatchesOutfit({ items: none, garmentIds: ["t-vieja", "b"] }, outfit)).toBe(false);
+    expect(tryOnMatchesOutfit({ items: none, garmentIds: ["t", "b", "chamarra"] }, outfit)).toBe(false);
     // Ahora es vestido: la base actual no se probó.
-    expect(tryOnMatchesOutfit({ garmentIds: [] }, { onepiece: "v", accessories: [] })).toBe(false);
+    expect(tryOnMatchesOutfit({ items: none, garmentIds: [] }, { onepiece: "v", accessories: [] })).toBe(false);
   });
 
   it("la petición acepta la foto o el resultado anterior, y rechaza imágenes raras", () => {

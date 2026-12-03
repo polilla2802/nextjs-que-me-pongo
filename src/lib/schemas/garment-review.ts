@@ -45,6 +45,12 @@ export type GarmentReviewData = Omit<AiGarmentReview, "combos"> & {
 
 export type GarmentReview = GarmentReviewData & { analyzedAt: Date | null };
 
+/** Lo que se ve de un análisis de prenda, sin sus outfits: la calificación, el veredicto y los textos. */
+export type GarmentReviewContent = Pick<
+  GarmentReviewData,
+  "grade" | "verdict" | "rulesGrade" | "description" | "whyItWorks" | "features" | "occasions" | "useCases" | "tips"
+>;
+
 const storedComboSchema = z.object({
   title: z.string().catch("Outfit"),
   reason: z.string().catch(""),

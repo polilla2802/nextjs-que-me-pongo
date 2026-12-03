@@ -1,13 +1,15 @@
 "use client";
 
-import { Bookmark, CalendarDays, Check, Lightbulb, RefreshCw, ShoppingBag, Sparkles, type LucideIcon } from "lucide-react";
-import Image from "next/image";
+import { Bookmark, Check, RefreshCw, ShoppingBag, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { SectionTitle } from "@/components/outfit/review-panel";
+import { RulesBreakdown } from "@/components/outfit/rules-check";
 import { swatchBackground } from "@/components/ui/color-swatches";
-import { formatGrade, inferFormality, scoreToGrade } from "@/lib/cabina/analysis";
+import { GradeBadge } from "@/components/ui/grade-badge";
+import { analyzeCombo, formatGrade, inferFormality, outfitGrade, scoreToGrade } from "@/lib/cabina/analysis";
 import { toAiCatalogItem, toAiProfile, toCatalogKeeping } from "@/lib/cabina/catalog";
 import { GARMENT_PART_MAX, scoreGarment, type GarmentCheck } from "@/lib/cabina/garment-rules";
 import { describeAiError, requestGarmentReview } from "@/lib/client/ai-fetch";
@@ -21,9 +23,9 @@ import { useCurrentUser } from "@/lib/firebase/auth-context";
 import { formatApproxMXN } from "@/lib/format";
 import {
   COLOR_FAMILY_INFO,
+  FORMALITY_LABELS,
   GARMENT_CONDITION_INFO,
   GARMENT_TYPES,
-  OCCASION_LABELS,
   SEASON_LABELS,
   type GarmentCategory,
   type Season,
@@ -34,6 +36,7 @@ import { garmentReviewMatches, type GarmentCombo, type GarmentReview } from "@/l
 import { outfitGarmentIds, outfitSignature } from "@/lib/schemas/outfit";
 import type { ProfileDraft } from "@/lib/schemas/profile";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
+import { ComboPreview, GarmentReviewDetails, GarmentReviewScreen, GarmentReviewTips } from "./garment-review-panel";
 
 const NO_GARMENTS: Garment[] = [];
 const NO_GARMENTS_BY_ID: ReadonlyMap<string, Garment> = new Map();
@@ -93,6 +96,7 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
   const tray = useOutfitTray();
   const garments = garmentsState.status === "ready" ? garmentsState.garments : NO_GARMENTS;
   const byId = garmentsState.status === "ready" ? garmentsState.byId : NO_GARMENTS_BY_ID;
+  const profile = profileState.status === "ready" ? profileState.profile : NO_PROFILE;
   const { check, rulesGrade } = useGarmentRulesCheck(garment);
   const item = useMemo(() => toAiCatalogItem(garment), [garment]);
   const [run, setRun] = useState<Run>({ status: "idle" });
@@ -161,8 +165,8 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
           </div>
         </div>
         <p className="text-xs">
-          <span className="font-semibold">Reglas de La Cabina:</span> {formatGrade(rulesGrade)}/10 · combina con{" "}
-          {totalPartners === 1 ? "1 prenda" : `${totalPartners} prendas`} de tu clóset
+          <span className="font-semibold">Reglas de La Cabina:</span> <GradeBadge grade={rulesGrade} />
+          /10 · combina con {totalPartners === 1 ? "1 prenda" : `${totalPartners} prendas`} de tu clóset
         </p>
         {!garment.condition && <p className="text-xs text-muted">Marca su estado (nueva, usada o vieja) al editarla: cuenta para la calificación.</p>}
         {loading ? (
@@ -182,25 +186,7 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
 
   return (
     <section aria-label="Análisis de la prenda" className="flex flex-col border border-line">
-      <div className="score-screen flex items-center justify-between gap-4 px-4 py-3.5 font-mono">
-        {loading ? <span aria-hidden className="crt-sweep" /> : <span key={`${shown.fingerprint}-${shown.grade}`} aria-hidden className="score-sweep" />}
-        <div className="relative min-w-0">
-          <p className="text-[10px] uppercase tracking-[0.3em] opacity-75">Estilista de La Cabina</p>
-          <p role={loading ? "status" : undefined} className="mt-1 text-sm font-bold uppercase tracking-wide">
-            {loading ? "Analizando de nuevo…" : shown.verdict}
-          </p>
-          <p className="mt-0.5 text-[11px] uppercase opacity-75">Reglas {formatGrade(shown.rulesGrade)}</p>
-        </div>
-        <p className="relative shrink-0 text-right">
-          <span className="sr-only">Calificación del estilista: {formatGrade(shown.grade)} de 10</span>
-          <span aria-hidden className="text-4xl font-bold leading-none tabular-nums">
-            {formatGrade(shown.grade)}
-          </span>
-          <span aria-hidden className="text-sm opacity-75">
-            /10
-          </span>
-        </p>
-      </div>
+      <GarmentReviewScreen review={shown} loading={loading} sweepKey={`${shown.fingerprint}-${shown.grade}`} />
 
       <div className="flex flex-col gap-4 p-4">
         {stale && (
@@ -213,33 +199,7 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
         )}
         {error}
 
-        {shown.description && <p className="text-sm leading-relaxed text-ink/85">{shown.description}</p>}
-        <ReviewList title="Por qué te queda" items={shown.whyItWorks} icon={Check} />
-        {shown.features.length > 0 && (
-          <div>
-            <SectionTitle>Características</SectionTitle>
-            <ul className="mt-1.5 flex flex-wrap gap-1.5">
-              {shown.features.map((feature) => (
-                <li key={feature} className="bg-surface px-2 py-1 text-xs">
-                  {feature}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {shown.occasions.length > 0 && (
-          <div>
-            <SectionTitle>Funciona para</SectionTitle>
-            <ul className="mt-1.5 flex flex-wrap gap-1.5">
-              {shown.occasions.map((value) => (
-                <li key={value} className="border border-ink px-2 py-0.5 text-xs font-semibold">
-                  {OCCASION_LABELS[value]}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <ReviewList title="Casos de uso" items={shown.useCases} icon={CalendarDays} />
+        <GarmentReviewDetails review={shown} />
 
         <div>
           <SectionTitle>Outfits con tu clóset</SectionTitle>
@@ -255,52 +215,22 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
             <ul className="mt-2 flex flex-col gap-3">
               {combos.map((combo) => {
                 const signature = outfitSignature(combo.items);
-                const savedId = savedCombos[signature];
                 return (
-                  <li key={signature} className="flex flex-col gap-2 border border-line p-3">
-                    <div className="flex gap-1.5">
-                      {outfitGarmentIds(combo.items).map((id) => {
-                        const piece = byId.get(id);
-                        return piece ? (
-                          <Link
-                            key={id}
-                            href={`/closet/${id}`}
-                            aria-label={piece.name}
-                            className={cn("relative h-16 w-12 shrink-0 overflow-hidden bg-surface", id === garment.id && "ring-2 ring-accent")}
-                          >
-                            <Image src={piece.photos[0].thumbUrl} alt="" fill unoptimized sizes="48px" className="object-cover" />
-                          </Link>
-                        ) : null;
-                      })}
-                    </div>
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-semibold">{combo.title}</p>
-                      <span title="Calificación de las reglas" className="shrink-0 bg-ink px-1.5 py-0.5 font-mono text-xs text-crt">
-                        {formatGrade(combo.rulesGrade)}
-                      </span>
-                    </div>
-                    {combo.reason && <p className="text-sm text-ink/80">{combo.reason}</p>}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          tray.replace(combo.items);
-                          tray.setOpen(true);
-                        }}
-                      >
-                        <ShoppingBag className="size-3.5" /> A la charola
-                      </Button>
-                      {savedId ? (
-                        <Link href={`/outfits/${savedId}`} className="flex items-center gap-1 text-xs font-semibold text-success underline">
-                          <Check className="size-3.5" /> Guardado · ver outfit
-                        </Link>
-                      ) : (
-                        <Button size="sm" onClick={() => void saveCombo(combo)} disabled={comboBusy === signature}>
-                          <Bookmark className="size-3.5" /> {comboBusy === signature ? "Guardando…" : "Guardar outfit"}
-                        </Button>
-                      )}
-                    </div>
+                  <li key={signature}>
+                    <ComboCard
+                      combo={combo}
+                      garment={garment}
+                      byId={byId}
+                      today={today}
+                      profile={profile}
+                      savedId={savedCombos[signature] ?? null}
+                      saving={comboBusy === signature}
+                      onTray={() => {
+                        tray.replace(combo.items);
+                        tray.setOpen(true);
+                      }}
+                      onSave={() => void saveCombo(combo)}
+                    />
                   </li>
                 );
               })}
@@ -313,7 +243,7 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
           )}
         </div>
 
-        <ReviewList title="Para sacarle provecho" items={shown.tips} icon={Lightbulb} accent />
+        <GarmentReviewTips tips={shown.tips} />
 
         <details className="border-t border-line pt-3">
           <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide">Desglose de las reglas (sin IA)</summary>
@@ -341,6 +271,74 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
         </div>
       </div>
     </section>
+  );
+}
+
+type ComboCardProps = {
+  combo: GarmentCombo;
+  garment: Garment;
+  byId: ReadonlyMap<string, Garment>;
+  today: string;
+  profile: ProfileDraft;
+  savedId: string | null;
+  saving: boolean;
+  onTray: () => void;
+  onSave: () => void;
+};
+
+/**
+ * Un outfit que propuso el estilista con la prenda. Su número es la calificación de las reglas de moda (sin IA):
+ * el servidor lo califica para la formalidad de la prenda y sin temporada. Aquí se vuelve a calcular igual,
+ * con el clóset y los colores de ahora, para poder explicar de dónde sale.
+ */
+function ComboCard({ combo, garment, byId, today, profile, savedId, saving, onTray, onSave }: ComboCardProps) {
+  const check = useMemo(
+    () => analyzeCombo(combo.items, byId, garment.formality, { today, profile }),
+    [combo.items, byId, garment.formality, today, profile],
+  );
+  const grade = check ? outfitGrade(check) : combo.rulesGrade;
+  const changed = check != null && Math.abs(grade - combo.rulesGrade) >= 0.05;
+  const pieces = outfitGarmentIds(combo.items).flatMap((id) => {
+    const piece = byId.get(id);
+    return piece ? [{ key: id, name: piece.name, thumbUrl: piece.photos[0].thumbUrl, main: id === garment.id, href: `/closet/${id}` }] : [];
+  });
+
+  return (
+    <ComboPreview title={combo.title} reason={combo.reason} grade={grade} ok={check?.ok ?? true} pieces={pieces}>
+      {check && (
+        <details>
+          <summary className="cursor-pointer text-xs font-semibold text-muted hover:text-ink">¿De dónde sale el {formatGrade(grade)}?</summary>
+          <div className="mt-2 flex flex-col gap-3 border-l-2 border-line pl-3">
+            <p className="text-xs text-muted">
+              Es la calificación de las reglas de La Cabina (sin IA): el estilista eligió las prendas, pero no le pone número a
+              cada outfit. Se califica para {FORMALITY_LABELS[garment.formality].toLowerCase()}, la formalidad de esta prenda, y
+              sin temporada. Sale de sumar estos puntos (hasta 10):
+            </p>
+            {changed && (
+              <p className="text-xs text-muted">
+                Al analizar la prenda salió {formatGrade(combo.rulesGrade)}: cambió porque editaste alguna de sus prendas o tus
+                colores favoritos.
+              </p>
+            )}
+            <RulesBreakdown check={check} items={combo.items} byId={byId} target={garment.formality} />
+          </div>
+        </details>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="secondary" onClick={onTray}>
+          <ShoppingBag className="size-3.5" /> A la charola
+        </Button>
+        {savedId ? (
+          <Link href={`/outfits/${savedId}`} className="flex items-center gap-1 text-xs font-semibold text-success underline">
+            <Check className="size-3.5" /> Guardado · ver outfit
+          </Link>
+        ) : (
+          <Button size="sm" onClick={onSave} disabled={saving}>
+            <Bookmark className="size-3.5" /> {saving ? "Guardando…" : "Guardar outfit"}
+          </Button>
+        )}
+      </div>
+    </ComboPreview>
   );
 }
 
@@ -423,27 +421,6 @@ function Scanning() {
         </span>
       </p>
       <p className="relative text-[11px] uppercase opacity-75">Tarda de 10 a 30 segundos</p>
-    </div>
-  );
-}
-
-function SectionTitle({ children }: { children: ReactNode }) {
-  return <p className="text-xs font-semibold uppercase tracking-wide">{children}</p>;
-}
-
-function ReviewList({ title, items, icon: Icon, accent }: { title: string; items: ReadonlyArray<string>; icon: LucideIcon; accent?: boolean }) {
-  if (!items.length) return null;
-  return (
-    <div>
-      <SectionTitle>{title}</SectionTitle>
-      <ul className="mt-1.5 flex flex-col gap-1.5 text-sm">
-        {items.map((entry) => (
-          <li key={entry} className="flex gap-2">
-            <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", accent ? "text-accent" : "text-muted")} />
-            {entry}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import {
 } from "./enums";
 import { timestampToDate } from "./common";
 import { PHOTO_VIEWS, PRINT_PLACEMENTS } from "./garment";
-import { outfitGarmentIds, outfitItemsSchema, OUTFIT_SLOTS, type OutfitItems, type OutfitSlot } from "./outfit";
+import { outfitGarmentIds, outfitItemsSchema, outfitSignature, OUTFIT_SLOTS, type OutfitItems, type OutfitSlot } from "./outfit";
 
 /** Precio de un crédito de la API de FASHN (dólares). */
 export const USD_PER_FASHN_CREDIT = 0.075;
@@ -166,13 +166,16 @@ export function groupTryOnsByOutfit(records: ReadonlyArray<TryOnRecord>): Map<st
 }
 
 /**
- * ¿La imagen corresponde a las prendas que el outfit tiene ahora?
- * Sí, si se probó toda su base y nada que ya no lleve (calzado, gorra y chamarra son opcionales al probar).
- * Si se editó el outfit después, la imagen es de una versión anterior.
+ * ¿La foto está al día con el outfit? Solo si el outfit tiene exactamente las prendas con las que se generó:
+ * agregar, quitar o cambiar cualquier prenda (calzado, gorra, chamarra y accesorios incluidos) la deja desactualizada,
+ * aunque esa prenda no se haya probado. La foto no se borra: se sigue viendo, marcada como desactualizada.
+ * Si se deshace la edición, vuelve a estar al día.
  */
-export function tryOnMatchesOutfit(record: Pick<TryOnRecord, "garmentIds">, items: OutfitItems): boolean {
+export function tryOnMatchesOutfit(record: Pick<TryOnRecord, "items" | "garmentIds">, items: OutfitItems): boolean {
+  if (outfitGarmentIds(record.items).length > 0) return outfitSignature(record.items) === outfitSignature(items);
+  // Un registro sin las prendas del outfit (no debería haberlos): se juzga por las que se probaron.
   const current = new Set(outfitGarmentIds(items));
-  if (record.garmentIds.some((id) => !current.has(id))) return false;
+  if (record.garmentIds.length === 0 || record.garmentIds.some((id) => !current.has(id))) return false;
   return BASE_SLOTS.every((slot) => {
     const id = items[slot];
     return !id || record.garmentIds.includes(id);

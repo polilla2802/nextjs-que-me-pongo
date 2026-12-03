@@ -16,6 +16,7 @@ import type { PreparedImage } from "@/lib/client/image";
 import type { StoredEmbedding } from "@/lib/embeddings";
 import { getDb } from "@/lib/firebase/client";
 import { GARMENT_TYPES } from "@/lib/schemas/enums";
+import { deleteSharesFor } from "./shares";
 import { deletePaths, newFileId, uploadJpeg } from "./storage";
 import { MAX_GARMENT_PHOTOS, type Garment, type GarmentFields, type GarmentPhoto, type PhotoView } from "@/lib/schemas/garment";
 import type { GarmentReview } from "@/lib/schemas/garment-review";
@@ -158,10 +159,10 @@ export async function setGarmentWorn(uid: string, id: string, day: string, worn:
   });
 }
 
-/** Borra la ficha y todas sus fotos. */
+/** Borra la ficha, todas sus fotos y sus links para compartir. */
 export async function deleteGarment(uid: string, garment: Pick<Garment, "id" | "photos">): Promise<void> {
   await deleteDoc(garmentRef(uid, garment.id));
-  await deletePhotoFiles(garment.photos);
+  await Promise.all([deletePhotoFiles(garment.photos), deleteSharesFor(uid, garment.id)]);
 }
 
 /** Mensaje en español para errores de Firestore o Storage al guardar. */

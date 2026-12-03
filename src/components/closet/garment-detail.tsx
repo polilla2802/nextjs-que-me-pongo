@@ -1,15 +1,16 @@
 "use client";
 
-import { Archive, ArchiveRestore, CalendarCheck, Check, Heart, Pencil, Plus, SearchX, Trash2, TriangleAlert } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarCheck, Check, Heart, Pencil, Plus, SearchX, Share2, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useLayoutEffect, useState, type ReactNode } from "react";
+import { ShareDialog } from "@/components/share/share-dialog";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { EmptyState } from "@/components/ui/empty-state";
+import { GradeBadge } from "@/components/ui/grade-badge";
 import { DetailSkeleton } from "@/components/ui/skeletons";
-import { formatGrade } from "@/lib/cabina/analysis";
-import { toAiCatalogItem } from "@/lib/cabina/catalog";
+import { currentGarmentReview } from "@/lib/cabina/analysis";
 import { ImagePrepError, prepareGarmentImage } from "@/lib/client/image";
 import { useToday } from "@/lib/client/use-today";
 import { costPerUse, isNewGarment, lastWornDate, timesWorn, wornOn } from "@/lib/closet/stats";
@@ -53,12 +54,12 @@ import {
   type GarmentFormValues,
   type PhotoView,
 } from "@/lib/schemas/garment";
-import { garmentReviewMatches } from "@/lib/schemas/garment-review";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
 import { GarmentAnalysis } from "./garment-analysis";
 import { GarmentForm, toFieldErrors, type GarmentFormErrors } from "./garment-form";
-import { SimilarGarments } from "./similar-garments";
+import { GarmentOutfits } from "./garment-outfits";
 import { AddPhotoTile, PhotoGallery, PhotoTools } from "./photo-gallery";
+import { SimilarGarments } from "./similar-garments";
 
 /** Detalle de una prenda: foto, uso, ficha, acciones y edición. */
 export function GarmentDetail() {
@@ -92,12 +93,14 @@ export function GarmentDetail() {
       </EmptyState>
     );
   }
-  return <GarmentDetailView key={garment.id} garment={garment} onDeleting={setDeletingId} />;
+  return <GarmentDetailView key={garment.id} garment={garment} byId={state.byId} onDeleting={setDeletingId} />;
 }
 
 type Message = { kind: "error" | "success"; text: string };
 
-function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleting: (id: string | null) => void }) {
+type DetailProps = { garment: Garment; byId: ReadonlyMap<string, Garment>; onDeleting: (id: string | null) => void };
+
+function GarmentDetailView({ garment, byId, onDeleting }: DetailProps) {
   const user = useCurrentUser();
   const router = useRouter();
   const today = useToday();
@@ -111,14 +114,16 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
   const [photoBusy, setPhotoBusy] = useState<string | null>(null);
   const [photoMessage, setPhotoMessage] = useState<Message | null>(null);
   const [confirmRemovePhoto, setConfirmRemovePhoto] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
 
-  // Al ocultarse la página (navegación con <Activity>), no conservar avisos ni confirmaciones viejas.
+  // Al ocultarse la página (navegación con <Activity>), no conservar avisos, confirmaciones ni ventanas abiertas.
   useLayoutEffect(
     () => () => {
       setMessage(null);
       setConfirmingDelete(false);
       setPhotoMessage(null);
       setConfirmRemovePhoto(null);
+      setSharing(false);
     },
     [],
   );
@@ -131,7 +136,7 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
   const shownIndex = Math.min(photoIndex, garment.photos.length - 1);
   const shownPhoto = garment.photos[shownIndex];
   // La calificación del estilista, si su análisis corresponde a la prenda como está ahora.
-  const currentReview = garment.analysis && garmentReviewMatches(garment.analysis, toAiCatalogItem(garment)) ? garment.analysis : null;
+  const review = currentGarmentReview(garment);
 
   async function runPhoto(status: string, action: () => Promise<void>, success?: string) {
     setPhotoBusy(status);
@@ -368,10 +373,10 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
                 {GARMENT_TYPE_NAMES[garment.type]} · {FORMALITY_LABELS[garment.formality]}
               </p>
               <h1 className="mt-1 font-display text-xl font-extrabold uppercase tracking-wide sm:text-2xl md:text-3xl">{garment.name}</h1>
-              {currentReview && (
-                <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm">
-                  <span className="font-mono text-2xl font-bold">{formatGrade(currentReview.grade)}</span>
-                  <span className="text-muted">/10 · {currentReview.verdict}</span>
+              {review && (
+                <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                  <GradeBadge grade={review.grade} size="lg" title="Calificación del estilista" />
+                  <span className="text-muted">/10 · {review.verdict}</span>
                 </p>
               )}
             </div>
@@ -417,7 +422,11 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
               >
                 <Heart className={cn("size-5", garment.favorite && "fill-accent text-accent")} />
               </Button>
+              <Button variant="ghost" onClick={() => setSharing(true)} className="border border-line">
+                <Share2 className="size-4" /> Compartir
+              </Button>
             </div>
+            {sharing && <ShareDialog kind="garment" garment={garment} byId={byId} onClose={() => setSharing(false)} />}
             {wornToday && <p className="-mt-2 text-xs text-muted">¿Te equivocaste? Vuelve a tocar “Usada hoy” para desmarcarla.</p>}
 
             <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
@@ -542,6 +551,8 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
           </div>
         )}
       </div>
+
+      <GarmentOutfits garment={garment} />
     </div>
   );
 }

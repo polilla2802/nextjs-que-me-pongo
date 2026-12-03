@@ -178,6 +178,24 @@ export type OutfitReviewData = AiOutfitReview & {
 
 export type OutfitReview = OutfitReviewData & { analyzedAt: Date | null };
 
+/** Lo que se ve de un análisis: la calificación, el veredicto y los textos (sin el modelo, el costo ni la firma). */
+export type OutfitReviewContent = Pick<
+  OutfitReviewData,
+  | "grade"
+  | "verdict"
+  | "formality"
+  | "season"
+  | "rulesGrade"
+  | "rulesOk"
+  | "broken"
+  | "description"
+  | "whyItWorks"
+  | "features"
+  | "occasions"
+  | "useCases"
+  | "improvements"
+>;
+
 const storedReviewSchema = z.object({
   grade: z.number().catch(0),
   verdict: z.string().catch(""),

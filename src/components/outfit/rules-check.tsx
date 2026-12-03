@@ -1,6 +1,6 @@
 "use client";
 
-import { Lightbulb, RotateCcw, ShieldAlert } from "lucide-react";
+import { Lightbulb, RotateCcw } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
 import { swatchBackground } from "@/components/ui/color-swatches";
@@ -9,6 +9,7 @@ import {
   canAnalyze,
   describeColors,
   formatGrade,
+  gradeColor,
   gradeVerdict,
   inferFormality,
   joinList,
@@ -21,6 +22,7 @@ import { COLOR_FAMILY_INFO, FORMALITIES, FORMALITY_LABELS, SEASON_LABELS, type F
 import type { Garment } from "@/lib/schemas/garment";
 import type { OutfitItems } from "@/lib/schemas/outfit";
 import type { ProfileDraft } from "@/lib/schemas/profile";
+import { BrokenRules } from "./review-panel";
 
 const NO_PROFILE: ProfileDraft = {};
 
@@ -155,24 +157,6 @@ export function RulesBreakdown({
   );
 }
 
-/** Aviso de las reglas duras que rompe el outfit. */
-export function BrokenRules({ rules }: { rules: ReadonlyArray<string> }) {
-  return (
-    <div className="flex gap-2 border border-danger/40 bg-danger/5 p-3 text-sm">
-      <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
-      <div className="min-w-0">
-        <p className="font-semibold">Rompe {rules.length === 1 ? "una regla" : `${rules.length} reglas`} de La Cabina:</p>
-        <ul className="mt-1 list-disc pl-4">
-          {rules.map((rule) => (
-            <li key={rule}>{rule.charAt(0).toUpperCase() + rule.slice(1)}</li>
-          ))}
-        </ul>
-        <p className="mt-1 text-xs text-muted">La Cabina no te lo propondría así.</p>
-      </div>
-    </div>
-  );
-}
-
 /**
  * Revisión en vivo con las reglas de moda (sin IA, sin costo). Se usa al editar un outfit:
  * la calificación cambia con cada prenda que quitas o agregas.
@@ -198,7 +182,7 @@ export function RulesCheck({
   const verdict = gradeVerdict(check);
   return (
     <section aria-label="Revisión con las reglas de moda" className="flex flex-col border border-line">
-      <div className="score-screen flex items-center justify-between gap-4 px-4 py-3.5 font-mono" data-tone={verdict.tone === "broken" ? "broken" : undefined}>
+      <div className="score-screen flex items-center justify-between gap-4 px-4 py-3.5 font-mono" data-tone={gradeColor(grade, check.ok)}>
         <span key={`${grade}-${verdict.tone}`} aria-hidden className="score-sweep" />
         <div className="relative min-w-0">
           <p className="text-[10px] uppercase tracking-[0.3em] opacity-75">Reglas de La Cabina · en vivo</p>

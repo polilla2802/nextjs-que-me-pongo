@@ -1,5 +1,6 @@
 import { COLOR_FAMILY_INFO, FORMALITIES, FORMALITY_LABELS, type ColorFamily, type Formality, type Season } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
+import { garmentReviewMatches, type GarmentReview } from "@/lib/schemas/garment-review";
 import {
   hasOutfitBase,
   outfitGarmentIds,
@@ -85,6 +86,19 @@ export function analyzeOutfit(items: OutfitItems, byId: ReadonlyMap<string, Garm
 }
 
 /**
+ * Un outfit que propuso el estilista al analizar una prenda, calificado como lo hace el servidor: para la formalidad
+ * de la prenda y sin temporada. null si ya no tiene base completa.
+ */
+export function analyzeCombo(
+  items: OutfitItems,
+  byId: ReadonlyMap<string, Garment>,
+  formality: Formality,
+  { today, profile }: Pick<OutfitContext, "today" | "profile">,
+): RuleCheck | null {
+  return canAnalyze(items, byId) ? analyzeOutfit(items, byId, { formality, season: null, today, profile }) : null;
+}
+
+/**
  * Calificación de 0 a 10 con un decimal. Es la del outfit en sí: no baja por haber usado
  * sus prendas hace poco (eso solo cuenta para que La Cabina rote al elegir opciones).
  */
@@ -114,6 +128,27 @@ export function reviewGradeRange(rulesGrade: number, rulesOk: boolean): { min: n
 /** "8.5", "10" */
 export function formatGrade(grade: number): string {
   return grade.toLocaleString("es-MX", { maximumFractionDigits: 1 });
+}
+
+export type GradeColor = "red" | "orange" | "yellow" | "green";
+
+/**
+ * El color de una calificación, según el número que se ve (a un decimal): de 0 a 2.5 rojo, de 2.5 a 5 naranja,
+ * de 5 a 7.5 amarillo y de 7.5 a 10 verde (cada límite ya cuenta para el color de arriba).
+ * Un outfit que rompe una regla dura va en rojo aunque su número sea más alto.
+ */
+export function gradeColor(grade: number, ok = true): GradeColor {
+  if (!ok) return "red";
+  const shown = Math.round(grade * 10) / 10;
+  if (shown < 2.5) return "red";
+  if (shown < 5) return "orange";
+  if (shown < 7.5) return "yellow";
+  return "green";
+}
+
+/** El análisis guardado del estilista para la prenda, si corresponde a su ficha y su estado actuales; null si es de antes. */
+export function currentGarmentReview(garment: Garment): GarmentReview | null {
+  return garment.analysis && garmentReviewMatches(garment.analysis, toAiCatalogItem(garment)) ? garment.analysis : null;
 }
 
 export type GradeTone = "great" | "good" | "fair" | "poor" | "broken";

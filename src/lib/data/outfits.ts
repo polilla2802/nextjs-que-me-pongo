@@ -23,6 +23,7 @@ import {
   type OutfitReview,
   type SavedOutfit,
 } from "@/lib/schemas/outfit";
+import { deleteSharesFor } from "./shares";
 
 function outfitsCol(uid: string): CollectionReference {
   return collection(getDb(), "users", uid, "outfits");
@@ -81,8 +82,10 @@ export async function saveOutfitReview(uid: string, id: string, review: OutfitRe
   await updateDoc(doc(outfitsCol(uid), id), { analysis: storedReview(review), updatedAt: serverTimestamp() });
 }
 
+/** Borra el outfit y sus links para compartir (las prendas y las fotos del probador se quedan). */
 export async function deleteOutfit(uid: string, id: string): Promise<void> {
   await deleteDoc(doc(outfitsCol(uid), id));
+  await deleteSharesFor(uid, id);
 }
 
 /**

@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeOutfit,
   canAnalyze,
+  currentGarmentReview,
   describeColors,
   formatGrade,
+  gradeColor,
   gradeVerdict,
   inferFormality,
   joinList,
@@ -11,7 +13,9 @@ import {
   outfitTips,
   type OutfitContext,
 } from "@/lib/cabina/analysis";
+import { toAiCatalogItem } from "@/lib/cabina/catalog";
 import type { Garment } from "@/lib/schemas/garment";
+import { garmentFingerprint, type GarmentReview } from "@/lib/schemas/garment-review";
 import { makeGarment } from "./fixtures";
 
 const byIdOf = (...garments: Garment[]) => new Map(garments.map((garment) => [garment.id, garment]));
@@ -99,5 +103,30 @@ describe("Analizar mi outfit", () => {
     expect(joinList(["a"])).toBe("a");
     expect(joinList(["a", "b", "c"])).toBe("a, b y c");
     expect(joinList(["a", "b"], "o")).toBe("a o b");
+  });
+
+  it("colores de la calificación: rojo, naranja, amarillo y verde por tramos de 2.5", () => {
+    expect([0, 2.4, 2.5, 4.9, 5, 7.4, 7.5, 10].map((grade) => gradeColor(grade))).toEqual([
+      "red",
+      "red",
+      "orange",
+      "orange",
+      "yellow",
+      "yellow",
+      "green",
+      "green",
+    ]);
+    // Cuenta el número que se ve: 7.46 se muestra como 7.5, así que va en verde.
+    expect(formatGrade(7.46)).toBe("7.5");
+    expect(gradeColor(7.46)).toBe("green");
+    // Si rompe una regla dura va en rojo aunque el número sea alto.
+    expect(gradeColor(7.8, false)).toBe("red");
+  });
+
+  it("calificación del estilista de una prenda: solo si corresponde a como está ahora", () => {
+    const review = { grade: 8.2, verdict: "Muy versátil", fingerprint: garmentFingerprint(toAiCatalogItem(tee)) } as GarmentReview;
+    expect(currentGarmentReview({ ...tee, analysis: review })?.grade).toBe(8.2);
+    expect(currentGarmentReview({ ...tee, analysis: review, name: "Playera blanca nueva" })).toBeNull();
+    expect(currentGarmentReview({ ...tee, analysis: null })).toBeNull();
   });
 });

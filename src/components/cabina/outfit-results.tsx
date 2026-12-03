@@ -7,6 +7,7 @@ import { GarmentPhoto } from "@/components/closet/garment-photo";
 import { OutfitAnalysis } from "@/components/outfit/outfit-analysis";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { gradeTextClass } from "@/components/ui/grade-badge";
 import { analyzeOutfit, formatGrade, outfitGrade } from "@/lib/cabina/analysis";
 import { useToday } from "@/lib/client/use-today";
 import { useProfile } from "@/lib/data/profile-context";
@@ -136,10 +137,10 @@ export function OutfitResults({
       response.outfits.map((option) => {
         const review = reviews[outfitSignature(option.items)];
         if (review && reviewMatches(review, option.items, request.formality, request.season)) {
-          return { value: review.grade, byStylist: true };
+          return { value: review.grade, ok: review.rulesOk, byStylist: true };
         }
         const check = analyzeOutfit(option.items, byId, { formality: request.formality, season: request.season, today, profile: profile ?? {} });
-        return { value: outfitGrade(check), byStylist: false };
+        return { value: outfitGrade(check), ok: check.ok, byStylist: false };
       }),
     [response.outfits, reviews, byId, request.formality, request.season, today, profile],
   );
@@ -182,7 +183,12 @@ export function OutfitResults({
               )}
             >
               Opción {position + 1}
-              <span className={cn("ml-2 inline-flex items-center gap-0.5 font-mono font-semibold", position === index ? "text-crt" : "text-muted")}>
+              <span
+                className={cn(
+                  "ml-2 inline-flex items-center gap-0.5 font-mono font-semibold",
+                  gradeTextClass(grades[position].value, { ok: grades[position].ok, surface: position === index ? "dark" : "light" }),
+                )}
+              >
                 <span className="sr-only">, calificación {grades[position].byStylist ? "del estilista" : "de las reglas"} </span>
                 {grades[position].byStylist && <Sparkles aria-hidden className="size-3" />}
                 {formatGrade(grades[position].value)}
