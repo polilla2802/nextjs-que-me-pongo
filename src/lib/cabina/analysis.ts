@@ -86,6 +86,19 @@ export function analyzeOutfit(items: OutfitItems, byId: ReadonlyMap<string, Garm
 }
 
 /**
+ * Un outfit que propuso el estilista al analizar una prenda, calificado como lo hace el servidor: para la formalidad
+ * de la prenda y sin temporada. null si ya no tiene base completa.
+ */
+export function analyzeCombo(
+  items: OutfitItems,
+  byId: ReadonlyMap<string, Garment>,
+  formality: Formality,
+  { today, profile }: Pick<OutfitContext, "today" | "profile">,
+): RuleCheck | null {
+  return canAnalyze(items, byId) ? analyzeOutfit(items, byId, { formality, season: null, today, profile }) : null;
+}
+
+/**
  * Calificación de 0 a 10 con un decimal. Es la del outfit en sí: no baja por haber usado
  * sus prendas hace poco (eso solo cuenta para que La Cabina rote al elegir opciones).
  */

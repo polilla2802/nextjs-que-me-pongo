@@ -24,7 +24,7 @@ export async function findShare(uid: string, refId: string): Promise<{ id: strin
   const snapshot = await getDocs(sharesFor(uid, refId));
   const first = snapshot.docs[0];
   if (!first) return null;
-  return { id: first.id, ...shareChoices(first.get("outfit")) };
+  return { id: first.id, ...shareChoices(first.data()) };
 }
 
 /**

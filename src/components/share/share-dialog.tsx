@@ -6,25 +6,32 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import { Button } from "@/components/ui/button";
 import { GradeBadge } from "@/components/ui/grade-badge";
 import { Sheet } from "@/components/ui/sheet";
-import { currentReview } from "@/lib/cabina/analysis";
+import { analyzeCombo, currentGarmentReview, currentReview, outfitGrade } from "@/lib/cabina/analysis";
+import { useToday } from "@/lib/client/use-today";
 import { describeSaveError } from "@/lib/data/garments";
+import { useProfile } from "@/lib/data/profile-context";
 import { deleteShare, findShare, newShareId, saveShare } from "@/lib/data/shares";
 import { useCurrentUser } from "@/lib/firebase/auth-context";
 import { pluralize } from "@/lib/format";
 import { FORMALITY_LABELS, GARMENT_TYPE_NAMES } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
+import type { GarmentCombo } from "@/lib/schemas/garment-review";
 import type { SavedOutfit } from "@/lib/schemas/outfit";
-import { garmentShareData, outfitShareData, shareCover, type ShareData } from "@/lib/schemas/share";
+import type { ProfileDraft } from "@/lib/schemas/profile";
+import { garmentShareData, outfitShareData, shareCover, type ComboRating, type ShareData } from "@/lib/schemas/share";
 import type { TryOnRecord } from "@/lib/schemas/tryon";
 import { isLocalOrigin, shareLinks, shareMessage, shareUrl, type ShareNetwork } from "@/lib/share-links";
 import { FacebookIcon, PinterestIcon, TelegramIcon, WhatsAppIcon, XIcon } from "./brand-icons";
 
-type Props = { onClose: () => void } & (
+type Props = {
+  onClose: () => void;
+  /** Todo el clóset (con las archivadas): las prendas del outfit o de los outfits que propuso el estilista. */
+  byId: ReadonlyMap<string, Garment>;
+} & (
   | { kind: "garment"; garment: Garment }
   | {
       kind: "outfit";
       outfit: SavedOutfit;
-      byId: ReadonlyMap<string, Garment>;
       /** La foto del probador de sus prendas actuales: solo se comparte si la persona lo elige. */
       tryOn: TryOnRecord | null;
     }
@@ -32,8 +39,10 @@ type Props = { onClose: () => void } & (
 
 type LinkState = { status: "preparing" } | { status: "ready"; id: string } | { status: "removed" } | { status: "error"; message: string };
 
-/** Lo que lleva un link de outfit: la foto del probador (apagada si no la eliges) y el análisis del estilista (prendido). */
+/** Lo que lleva el link: la foto del probador (solo de un outfit; apagada si no la eliges) y el análisis del estilista (prendido). */
 type ShareChoices = { withTryOn: boolean; withAnalysis: boolean };
+
+const NO_PROFILE: ProfileDraft = {};
 
 const DEFAULT_CHOICES: ShareChoices = { withTryOn: false, withAnalysis: true };
 
@@ -79,6 +88,8 @@ const NETWORKS: ReadonlyArray<{ id: ShareNetwork; label: string; icon: ReactNode
  */
 export function ShareDialog(props: Props) {
   const user = useCurrentUser();
+  const profileState = useProfile();
+  const today = useToday();
   const [firstId] = useState(newShareId);
   const [link, setLink] = useState<LinkState>({ status: "preparing" });
   const [choices, setChoices] = useState<ShareChoices>(DEFAULT_CHOICES);
@@ -91,14 +102,33 @@ export function ShareDialog(props: Props) {
   const refId = isGarment ? props.garment.id : props.outfit.id;
   const title = isGarment ? props.garment.name : props.outfit.title;
   const canIncludeTryOn = props.kind === "outfit" && props.tryOn != null;
-  // El análisis del estilista solo se comparte si corresponde al outfit como está ahora.
-  const review = props.kind === "outfit" ? currentReview(props.outfit, props.byId) : null;
-  const staleReview = props.kind === "outfit" && props.outfit.analysis != null && review == null;
+  const profile = profileState.status === "ready" ? profileState.profile : NO_PROFILE;
+  // El análisis del estilista solo se comparte si corresponde a la prenda o al outfit como está ahora.
+  const outfitReview = props.kind === "outfit" ? currentReview(props.outfit, props.byId) : null;
+  const garmentReview = props.kind === "garment" ? currentGarmentReview(props.garment) : null;
+  const reviewGrade = outfitReview
+    ? { grade: outfitReview.grade, ok: outfitReview.rulesOk }
+    : garmentReview
+      ? { grade: garmentReview.grade, ok: true }
+      : null;
+  const savedReview = props.kind === "outfit" ? props.outfit.analysis : props.garment.analysis;
+  const staleReview = savedReview != null && reviewGrade == null;
+
+  /** Cada outfit que propuso el estilista con la prenda, calificado con el clóset de ahora: el mismo número que en la app. */
+  function rateCombo(combo: GarmentCombo): ComboRating | null {
+    if (props.kind !== "garment") return null;
+    const check = analyzeCombo(combo.items, props.byId, props.garment.formality, { today, profile });
+    return check ? { grade: outfitGrade(check), ok: check.ok } : null;
+  }
 
   function dataFor({ withTryOn, withAnalysis }: ShareChoices): ShareData {
     return props.kind === "garment"
-      ? garmentShareData(user.uid, props.garment)
-      : outfitShareData(user.uid, props.outfit, props.byId, { tryOn: withTryOn ? props.tryOn : null, review, hideAnalysis: !withAnalysis });
+      ? garmentShareData(user.uid, props.garment, props.byId, { review: garmentReview, hideAnalysis: !withAnalysis, rateCombo })
+      : outfitShareData(user.uid, props.outfit, props.byId, {
+          tryOn: withTryOn ? props.tryOn : null,
+          review: outfitReview,
+          hideAnalysis: !withAnalysis,
+        });
   }
 
   function apply(result: PublishResult) {
@@ -199,7 +229,7 @@ export function ShareDialog(props: Props) {
           </div>
         </div>
 
-        {review && link.status !== "removed" && (
+        {reviewGrade && link.status !== "removed" && (
           <label className="flex cursor-pointer items-start gap-2.5 border border-line p-3 text-sm has-disabled:cursor-default">
             <input
               type="checkbox"
@@ -211,10 +241,12 @@ export function ShareDialog(props: Props) {
             <span>
               <span className="flex flex-wrap items-center gap-1.5 font-semibold">
                 Incluir el análisis del estilista
-                <GradeBadge grade={review.grade} ok={review.rulesOk} />
+                <GradeBadge grade={reviewGrade.grade} ok={reviewGrade.ok} />
               </span>
               <span className="block text-xs text-muted">
-                Su calificación y sus comentarios, como los ves tú. Pueden mencionar tu cuerpo o tu tono de piel.
+                {isGarment
+                  ? "Su calificación, sus comentarios y sus outfits con tu clóset, como los ves tú. Pueden mencionar tu cuerpo, tu tono de piel o el estado de la prenda."
+                  : "Su calificación y sus comentarios, como los ves tú. Pueden mencionar tu cuerpo o tu tono de piel."}
               </span>
             </span>
           </label>
@@ -222,8 +254,9 @@ export function ShareDialog(props: Props) {
 
         {staleReview && link.status !== "removed" && (
           <p className="border-l-2 border-brass bg-cream/40 px-3 py-2 text-xs">
-            El análisis del estilista es de antes de que cambiaras este outfit, así que no se comparte. Vuelve a analizarlo
-            para incluirlo.
+            {isGarment
+              ? "El análisis del estilista es de antes de que cambiaras esta prenda, así que no se comparte. Vuelve a analizarla para incluirlo."
+              : "El análisis del estilista es de antes de que cambiaras este outfit, así que no se comparte. Vuelve a analizarlo para incluirlo."}
           </p>
         )}
 

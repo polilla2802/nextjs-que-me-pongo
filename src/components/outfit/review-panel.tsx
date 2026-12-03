@@ -7,7 +7,7 @@ import type { OutfitReviewContent } from "@/lib/schemas/outfit";
 
 /*
  * Cómo se ve el análisis del estilista: la pantalla con la calificación y sus textos. Sin estado ni efectos,
- * para mostrarlo igual en la app y en la página pública de un link compartido.
+ * para mostrarlo igual en la app y en la página pública de un link compartido (de un outfit o de una prenda).
  */
 
 type ScoreScreenProps = {

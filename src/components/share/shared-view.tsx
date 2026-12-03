@@ -1,17 +1,18 @@
 import { Sparkles } from "lucide-react";
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { ReviewDetails, ReviewScreen } from "@/components/outfit/review-panel";
+import { ComboPreview, GarmentReviewDetails, GarmentReviewScreen, GarmentReviewTips } from "@/components/closet/garment-review-panel";
+import { ReviewDetails, ReviewScreen, SectionTitle } from "@/components/outfit/review-panel";
 import { cn } from "@/components/ui/cn";
 import { FORMALITY_LABELS, GARMENT_TYPE_NAMES, OCCASION_LABELS, SEASON_LABELS, STYLE_LABELS } from "@/lib/schemas/enums";
 import { PATTERN_LABELS } from "@/lib/schemas/garment";
 import { OUTFIT_SLOT_LABELS } from "@/lib/schemas/outfit";
-import type { Share, SharedGarment, SharedOutfit } from "@/lib/schemas/share";
+import type { Share, SharedGarment, SharedGarmentReview, SharedOutfit } from "@/lib/schemas/share";
 
 /**
  * La página pública de un link compartido (componentes de servidor, sin JavaScript en el navegador).
- * Muestra solo lo que trae el link: fotos y ficha, sin precio, talla, estado ni usos; de un outfit, también
- * el análisis del estilista si se compartió.
+ * Muestra solo lo que trae el link: fotos y ficha, sin precio, talla, estado ni usos, y el análisis del
+ * estilista si se compartió.
  */
 
 /** "2 dic 2026", en hora de la Ciudad de México. */
@@ -108,9 +109,49 @@ function SharedGarmentView({ title, garment, date }: { title: string; garment: S
         </dl>
 
         {garment.description && <p className="text-sm leading-relaxed text-ink/80">{garment.description}</p>}
+        {garment.analysis && <SharedGarmentAnalysis review={garment.analysis} />}
         {date && <p className="text-xs text-muted">Compartida el {date}.</p>}
       </div>
     </article>
+  );
+}
+
+/** El análisis del estilista de la prenda, igual que en la app, con los outfits que propuso con el clóset de quien la compartió. */
+function SharedGarmentAnalysis({ review }: { review: SharedGarmentReview }) {
+  return (
+    <section aria-label="Análisis del estilista" className="flex flex-col border border-line">
+      <GarmentReviewScreen review={review} />
+      <div className="flex flex-col gap-4 p-4">
+        <GarmentReviewDetails review={review} />
+        {review.combos.length > 0 && (
+          <div>
+            <SectionTitle>Outfits con su clóset</SectionTitle>
+            <ul className="mt-2 flex flex-col gap-3">
+              {review.combos.map((combo, index) => (
+                <li key={`${combo.title}-${index}`}>
+                  <ComboPreview
+                    title={combo.title}
+                    reason={combo.reason}
+                    grade={combo.rulesGrade}
+                    ok={combo.rulesOk}
+                    pieces={combo.pieces.map((piece, pieceIndex) => ({
+                      key: `${pieceIndex}-${piece.photo.thumbUrl}`,
+                      name: piece.name,
+                      thumbUrl: piece.photo.thumbUrl,
+                      main: piece.main,
+                    }))}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <GarmentReviewTips tips={review.tips} />
+        <p className="border-t border-line pt-3 text-[11px] text-muted">
+          Lo analizó con IA el estilista de La Cabina para quien te la compartió, con su perfil y su clóset.
+        </p>
+      </div>
+    </section>
   );
 }
 

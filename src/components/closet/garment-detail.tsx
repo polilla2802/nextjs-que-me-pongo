@@ -92,12 +92,14 @@ export function GarmentDetail() {
       </EmptyState>
     );
   }
-  return <GarmentDetailView key={garment.id} garment={garment} onDeleting={setDeletingId} />;
+  return <GarmentDetailView key={garment.id} garment={garment} byId={state.byId} onDeleting={setDeletingId} />;
 }
 
 type Message = { kind: "error" | "success"; text: string };
 
-function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleting: (id: string | null) => void }) {
+type DetailProps = { garment: Garment; byId: ReadonlyMap<string, Garment>; onDeleting: (id: string | null) => void };
+
+function GarmentDetailView({ garment, byId, onDeleting }: DetailProps) {
   const user = useCurrentUser();
   const router = useRouter();
   const today = useToday();
@@ -423,7 +425,7 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
                 <Share2 className="size-4" /> Compartir
               </Button>
             </div>
-            {sharing && <ShareDialog kind="garment" garment={garment} onClose={() => setSharing(false)} />}
+            {sharing && <ShareDialog kind="garment" garment={garment} byId={byId} onClose={() => setSharing(false)} />}
             {wornToday && <p className="-mt-2 text-xs text-muted">¿Te equivocaste? Vuelve a tocar “Usada hoy” para desmarcarla.</p>}
 
             <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
