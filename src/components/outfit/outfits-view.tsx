@@ -23,6 +23,7 @@ import { outfitGarmentIds, type SavedOutfit } from "@/lib/schemas/outfit";
 import { groupTryOnsByOutfit, tryOnMatchesOutfit, type TryOnRecord } from "@/lib/schemas/tryon";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
 import { useTryOn } from "@/lib/store/try-on";
+import { OutfitMosaic } from "./outfit-thumbs";
 
 const NO_TRY_ONS: TryOnRecord[] = [];
 
@@ -204,21 +205,8 @@ function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, tryOn
           </div>
         </div>
       ) : (
-        <Link href={href} aria-label={`Ver ${outfit.title}`} className={cn("grid gap-1 bg-surface p-1", pieces.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
-          {pieces.slice(0, 4).map((piece, index) => (
-            <span key={ids[index]} className="relative block aspect-3/4 overflow-hidden bg-paper">
-              {piece ? (
-                <Image src={piece.photos[0].thumbUrl} alt="" fill unoptimized sizes="(min-width: 1024px) 15vw, 45vw" className="object-cover" />
-              ) : (
-                <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-muted">Prenda eliminada</span>
-              )}
-              {index === 3 && pieces.length > 4 && (
-                <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-ink/55 text-lg font-bold text-paper">
-                  +{pieces.length - 3}
-                </span>
-              )}
-            </span>
-          ))}
+        <Link href={href} aria-label={`Ver ${outfit.title}`} className="block">
+          <OutfitMosaic ids={ids} byId={byId} sizes="(min-width: 1024px) 15vw, 45vw" />
         </Link>
       )}
 
