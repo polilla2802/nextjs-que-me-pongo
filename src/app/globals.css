@@ -24,6 +24,18 @@
   --color-wood-dark: #2b190a;
   --color-cream: #f3dfb0;
 
+  /* Calificaciones de 0 a 10: rojo (0–2.5), naranja (2.5–5), amarillo (5–7.5) y verde (7.5–10). */
+  /* Sobre fondo oscuro, como la pantalla de la CRT: */
+  --color-grade-red: #ff6b5e;
+  --color-grade-orange: #ffa24a;
+  --color-grade-yellow: #ffe14d;
+  --color-grade-green: #39ff88;
+  /* Sobre fondo blanco, más oscuros para que se lean: */
+  --color-grade-red-ink: #c62828;
+  --color-grade-orange-ink: #c2410c;
+  --color-grade-yellow-ink: #a16207;
+  --color-grade-green-ink: #1f8a4c;
+
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-montserrat), var(--font-geist-sans), ui-sans-serif, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -269,13 +281,34 @@
   }
 }
 
-/* Analizador de outfits: la luz verde de la CRT, con esquinas rectas como la tienda. */
+/*
+ * Analizador de outfits: la luz de la CRT, con esquinas rectas como la tienda.
+ * Verde por defecto; `data-tone` la pinta del color de la calificación (red, orange, yellow, green).
+ */
 .score-screen {
+  --tone: 57 255 136;
   position: relative;
   overflow: hidden;
-  color: var(--color-crt);
+  color: rgb(var(--tone));
   background: radial-gradient(ellipse at 25% 35%, #0b3a1f 0%, #04190c 70%, #020c06 100%);
-  text-shadow: 0 0 6px rgb(57 255 136 / 0.65);
+  text-shadow: 0 0 6px rgb(var(--tone) / 0.65);
+}
+.score-screen[data-tone="yellow"] {
+  --tone: 255 225 77;
+  background: radial-gradient(ellipse at 25% 35%, #3a3108 0%, #1b1703 70%, #0d0b02 100%);
+}
+.score-screen[data-tone="orange"] {
+  --tone: 255 162 74;
+  background: radial-gradient(ellipse at 25% 35%, #3f2108 0%, #1d0f03 70%, #0e0701 100%);
+}
+.score-screen[data-tone="red"] {
+  --tone: 255 107 94;
+  background: radial-gradient(ellipse at 25% 35%, #3d1010 0%, #1c0606 70%, #0d0303 100%);
+  text-shadow: 0 0 8px rgb(var(--tone) / 0.7);
+}
+.score-screen .crt-sweep,
+.score-screen .score-sweep {
+  background: linear-gradient(180deg, transparent, rgb(var(--tone) / 0.3) 80%, rgb(var(--tone) / 0.75));
 }
 .score-screen::after {
   content: "";
@@ -285,19 +318,13 @@
   background: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.28) 0 1px, transparent 1px 3px);
   mix-blend-mode: multiply;
 }
-.score-screen[data-tone="broken"] {
-  color: #ff6b5e;
-  background: radial-gradient(ellipse at 25% 35%, #3d1010 0%, #1c0606 70%, #0d0303 100%);
-  text-shadow: 0 0 8px rgb(255 75 62 / 0.7);
-}
-/* Un barrido cada vez que cambia la calificación. */
+/* Un barrido cada vez que cambia la calificación (del color de la pantalla). */
 .score-sweep {
   pointer-events: none;
   position: absolute;
   inset-inline: 0;
   top: 0;
   height: 45%;
-  background: linear-gradient(180deg, transparent, rgb(57 255 136 / 0.3) 80%, rgb(160 255 200 / 0.75));
   animation: score-sweep 900ms ease-out both;
 }
 @keyframes score-sweep {

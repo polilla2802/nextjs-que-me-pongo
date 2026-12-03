@@ -116,6 +116,22 @@ export function formatGrade(grade: number): string {
   return grade.toLocaleString("es-MX", { maximumFractionDigits: 1 });
 }
 
+export type GradeColor = "red" | "orange" | "yellow" | "green";
+
+/**
+ * El color de una calificación, según el número que se ve (a un decimal): de 0 a 2.5 rojo, de 2.5 a 5 naranja,
+ * de 5 a 7.5 amarillo y de 7.5 a 10 verde (cada límite ya cuenta para el color de arriba).
+ * Un outfit que rompe una regla dura va en rojo aunque su número sea más alto.
+ */
+export function gradeColor(grade: number, ok = true): GradeColor {
+  if (!ok) return "red";
+  const shown = Math.round(grade * 10) / 10;
+  if (shown < 2.5) return "red";
+  if (shown < 5) return "orange";
+  if (shown < 7.5) return "yellow";
+  return "green";
+}
+
 export type GradeTone = "great" | "good" | "fair" | "poor" | "broken";
 
 export function gradeVerdict(check: Pick<RuleCheck, "ok" | "styleScore">): { label: string; tone: GradeTone } {

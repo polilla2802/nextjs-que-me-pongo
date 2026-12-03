@@ -22,8 +22,9 @@ import { ChoiceChips } from "@/components/ui/choice-chips";
 import { cn } from "@/components/ui/cn";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TextField } from "@/components/ui/field";
+import { GradeBadge } from "@/components/ui/grade-badge";
 import { DetailSkeleton } from "@/components/ui/skeletons";
-import { currentReview, formatGrade, inferFormality } from "@/lib/cabina/analysis";
+import { currentReview, inferFormality } from "@/lib/cabina/analysis";
 import { useToday } from "@/lib/client/use-today";
 import { describeSaveError } from "@/lib/data/garments";
 import { useGarments } from "@/lib/data/garments-context";
@@ -322,8 +323,8 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
                 </p>
                 <h1 className="mt-2 font-display text-xl font-extrabold uppercase tracking-wide sm:text-2xl md:text-3xl">{outfit.title}</h1>
                 {analysis && (
-                  <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm">
-                    <span className="font-mono text-2xl font-bold">{formatGrade(analysis.grade)}</span>
+                  <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    <GradeBadge grade={analysis.grade} ok={analysis.rulesOk} size="lg" title="Calificación del estilista" />
                     <span className="text-muted">/10 · {analysis.verdict}</span>
                   </p>
                 )}

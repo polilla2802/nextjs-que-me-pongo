@@ -4,7 +4,8 @@ import { CalendarDays, Check, Lightbulb, RefreshCw, Sparkles, type LucideIcon } 
 import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
-import { formatGrade, gradeVerdict, outfitGrade } from "@/lib/cabina/analysis";
+import { GradeBadge } from "@/components/ui/grade-badge";
+import { formatGrade, gradeColor, gradeVerdict, outfitGrade } from "@/lib/cabina/analysis";
 import { toAiProfile, toReviewCatalog } from "@/lib/cabina/catalog";
 import { describeAiError, requestOutfitReview } from "@/lib/client/ai-fetch";
 import { useToday } from "@/lib/client/use-today";
@@ -175,7 +176,8 @@ export function OutfitAnalysis({
         {pickers}
         {check && (
           <p className="text-xs">
-            <span className="font-semibold">Reglas de La Cabina:</span> {formatGrade(outfitGrade(check))}/10 · {gradeVerdict(check).label}
+            <span className="font-semibold">Reglas de La Cabina:</span> <GradeBadge grade={outfitGrade(check)} ok={check.ok} />
+            /10 · {gradeVerdict(check).label}
             {!check.ok && <span className="text-danger"> ({check.broken.join(", ")})</span>}
           </p>
         )}
@@ -198,7 +200,7 @@ export function OutfitAnalysis({
     <section aria-label="Análisis del outfit" className="flex flex-col border border-line">
       <div
         className="score-screen flex items-center justify-between gap-4 px-4 py-3.5 font-mono"
-        data-tone={shown.rulesOk ? undefined : "broken"}
+        data-tone={gradeColor(shown.grade, shown.rulesOk)}
       >
         {loading ? (
           <span aria-hidden className="crt-sweep" />

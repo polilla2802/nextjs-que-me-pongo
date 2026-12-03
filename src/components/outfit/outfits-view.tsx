@@ -7,8 +7,9 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { EmptyState } from "@/components/ui/empty-state";
+import { GradeBadge } from "@/components/ui/grade-badge";
 import { PageSkeleton } from "@/components/ui/skeletons";
-import { currentReview, formatGrade, inferFormality } from "@/lib/cabina/analysis";
+import { currentReview, inferFormality } from "@/lib/cabina/analysis";
 import { useToday } from "@/lib/client/use-today";
 import { useGarments } from "@/lib/data/garments-context";
 import { deleteOutfit, setOutfitWorn, useSavedOutfits } from "@/lib/data/outfits";
@@ -232,11 +233,7 @@ function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, tryOn
           <Link href={href} className="min-w-0 hover:underline">
             {outfit.title}
           </Link>
-          {analysis && (
-            <span title={`Calificación del estilista: ${analysis.verdict}`} className="shrink-0 bg-ink px-1.5 py-0.5 font-mono text-xs text-crt">
-              {formatGrade(analysis.grade)}
-            </span>
-          )}
+          {analysis && <GradeBadge grade={analysis.grade} ok={analysis.rulesOk} title={`Calificación del estilista: ${analysis.verdict}`} />}
         </h2>
         {outfit.explanation && <p className="mt-1 line-clamp-3 text-sm text-ink/75">{outfit.explanation}</p>}
         <p className="mt-1 text-xs text-muted">

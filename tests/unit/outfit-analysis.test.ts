@@ -4,6 +4,7 @@ import {
   canAnalyze,
   describeColors,
   formatGrade,
+  gradeColor,
   gradeVerdict,
   inferFormality,
   joinList,
@@ -99,5 +100,23 @@ describe("Analizar mi outfit", () => {
     expect(joinList(["a"])).toBe("a");
     expect(joinList(["a", "b", "c"])).toBe("a, b y c");
     expect(joinList(["a", "b"], "o")).toBe("a o b");
+  });
+
+  it("colores de la calificación: rojo, naranja, amarillo y verde por tramos de 2.5", () => {
+    expect([0, 2.4, 2.5, 4.9, 5, 7.4, 7.5, 10].map((grade) => gradeColor(grade))).toEqual([
+      "red",
+      "red",
+      "orange",
+      "orange",
+      "yellow",
+      "yellow",
+      "green",
+      "green",
+    ]);
+    // Cuenta el número que se ve: 7.46 se muestra como 7.5, así que va en verde.
+    expect(formatGrade(7.46)).toBe("7.5");
+    expect(gradeColor(7.46)).toBe("green");
+    // Si rompe una regla dura va en rojo aunque el número sea alto.
+    expect(gradeColor(7.8, false)).toBe("red");
   });
 });

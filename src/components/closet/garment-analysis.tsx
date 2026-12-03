@@ -7,7 +7,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { swatchBackground } from "@/components/ui/color-swatches";
-import { formatGrade, inferFormality, scoreToGrade } from "@/lib/cabina/analysis";
+import { GradeBadge } from "@/components/ui/grade-badge";
+import { formatGrade, gradeColor, inferFormality, scoreToGrade } from "@/lib/cabina/analysis";
 import { toAiCatalogItem, toAiProfile, toCatalogKeeping } from "@/lib/cabina/catalog";
 import { GARMENT_PART_MAX, scoreGarment, type GarmentCheck } from "@/lib/cabina/garment-rules";
 import { describeAiError, requestGarmentReview } from "@/lib/client/ai-fetch";
@@ -161,8 +162,8 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
           </div>
         </div>
         <p className="text-xs">
-          <span className="font-semibold">Reglas de La Cabina:</span> {formatGrade(rulesGrade)}/10 · combina con{" "}
-          {totalPartners === 1 ? "1 prenda" : `${totalPartners} prendas`} de tu clóset
+          <span className="font-semibold">Reglas de La Cabina:</span> <GradeBadge grade={rulesGrade} />
+          /10 · combina con {totalPartners === 1 ? "1 prenda" : `${totalPartners} prendas`} de tu clóset
         </p>
         {!garment.condition && <p className="text-xs text-muted">Marca su estado (nueva, usada o vieja) al editarla: cuenta para la calificación.</p>}
         {loading ? (
@@ -182,7 +183,7 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
 
   return (
     <section aria-label="Análisis de la prenda" className="flex flex-col border border-line">
-      <div className="score-screen flex items-center justify-between gap-4 px-4 py-3.5 font-mono">
+      <div className="score-screen flex items-center justify-between gap-4 px-4 py-3.5 font-mono" data-tone={gradeColor(shown.grade)}>
         {loading ? <span aria-hidden className="crt-sweep" /> : <span key={`${shown.fingerprint}-${shown.grade}`} aria-hidden className="score-sweep" />}
         <div className="relative min-w-0">
           <p className="text-[10px] uppercase tracking-[0.3em] opacity-75">Estilista de La Cabina</p>
@@ -275,9 +276,7 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
                     </div>
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold">{combo.title}</p>
-                      <span title="Calificación de las reglas" className="shrink-0 bg-ink px-1.5 py-0.5 font-mono text-xs text-crt">
-                        {formatGrade(combo.rulesGrade)}
-                      </span>
+                      <GradeBadge grade={combo.rulesGrade} title="Calificación de las reglas" />
                     </div>
                     {combo.reason && <p className="text-sm text-ink/80">{combo.reason}</p>}
                     <div className="flex flex-wrap items-center gap-2">

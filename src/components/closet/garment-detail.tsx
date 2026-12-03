@@ -7,8 +7,8 @@ import { useLayoutEffect, useState, type ReactNode } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { EmptyState } from "@/components/ui/empty-state";
+import { GradeBadge } from "@/components/ui/grade-badge";
 import { DetailSkeleton } from "@/components/ui/skeletons";
-import { formatGrade } from "@/lib/cabina/analysis";
 import { toAiCatalogItem } from "@/lib/cabina/catalog";
 import { ImagePrepError, prepareGarmentImage } from "@/lib/client/image";
 import { useToday } from "@/lib/client/use-today";
@@ -368,8 +368,8 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
               </p>
               <h1 className="mt-1 font-display text-xl font-extrabold uppercase tracking-wide sm:text-2xl md:text-3xl">{garment.name}</h1>
               {currentReview && (
-                <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm">
-                  <span className="font-mono text-2xl font-bold">{formatGrade(currentReview.grade)}</span>
+                <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                  <GradeBadge grade={currentReview.grade} size="lg" title="Calificación del estilista" />
                   <span className="text-muted">/10 · {currentReview.verdict}</span>
                 </p>
               )}

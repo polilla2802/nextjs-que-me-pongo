@@ -9,6 +9,7 @@ import {
   canAnalyze,
   describeColors,
   formatGrade,
+  gradeColor,
   gradeVerdict,
   inferFormality,
   joinList,
@@ -198,7 +199,7 @@ export function RulesCheck({
   const verdict = gradeVerdict(check);
   return (
     <section aria-label="Revisión con las reglas de moda" className="flex flex-col border border-line">
-      <div className="score-screen flex items-center justify-between gap-4 px-4 py-3.5 font-mono" data-tone={verdict.tone === "broken" ? "broken" : undefined}>
+      <div className="score-screen flex items-center justify-between gap-4 px-4 py-3.5 font-mono" data-tone={gradeColor(grade, check.ok)}>
         <span key={`${grade}-${verdict.tone}`} aria-hidden className="score-sweep" />
         <div className="relative min-w-0">
           <p className="text-[10px] uppercase tracking-[0.3em] opacity-75">Reglas de La Cabina · en vivo</p>
