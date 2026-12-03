@@ -1,9 +1,10 @@
 "use client";
 
-import { Archive, ArchiveRestore, CalendarCheck, Check, Heart, Pencil, Plus, SearchX, Trash2, TriangleAlert } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarCheck, Check, Heart, Pencil, Plus, SearchX, Share2, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useLayoutEffect, useState, type ReactNode } from "react";
+import { ShareDialog } from "@/components/share/share-dialog";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -110,14 +111,16 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
   const [photoBusy, setPhotoBusy] = useState<string | null>(null);
   const [photoMessage, setPhotoMessage] = useState<Message | null>(null);
   const [confirmRemovePhoto, setConfirmRemovePhoto] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
 
-  // Al ocultarse la página (navegación con <Activity>), no conservar avisos ni confirmaciones viejas.
+  // Al ocultarse la página (navegación con <Activity>), no conservar avisos, confirmaciones ni ventanas abiertas.
   useLayoutEffect(
     () => () => {
       setMessage(null);
       setConfirmingDelete(false);
       setPhotoMessage(null);
       setConfirmRemovePhoto(null);
+      setSharing(false);
     },
     [],
   );
@@ -416,7 +419,11 @@ function GarmentDetailView({ garment, onDeleting }: { garment: Garment; onDeleti
               >
                 <Heart className={cn("size-5", garment.favorite && "fill-accent text-accent")} />
               </Button>
+              <Button variant="ghost" onClick={() => setSharing(true)} className="border border-line">
+                <Share2 className="size-4" /> Compartir
+              </Button>
             </div>
+            {sharing && <ShareDialog kind="garment" garment={garment} onClose={() => setSharing(false)} />}
             {wornToday && <p className="-mt-2 text-xs text-muted">¿Te equivocaste? Vuelve a tocar “Usada hoy” para desmarcarla.</p>}
 
             <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">

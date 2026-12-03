@@ -7,6 +7,7 @@ import {
   Lightbulb,
   Pencil,
   SearchX,
+  Share2,
   ShoppingBag,
   Sparkles,
   Trash2,
@@ -17,6 +18,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useLayoutEffect, useMemo, useState } from "react";
 import { GarmentPhoto } from "@/components/closet/garment-photo";
+import { ShareDialog } from "@/components/share/share-dialog";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/choice-chips";
 import { cn } from "@/components/ui/cn";
@@ -118,13 +120,15 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
   const [message, setMessage] = useState<Message | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmTryOnId, setConfirmTryOnId] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
 
-  // Al ocultarse la página (navegación con <Activity>), no conservar avisos ni confirmaciones viejas.
+  // Al ocultarse la página (navegación con <Activity>), no conservar avisos, confirmaciones ni ventanas abiertas.
   useLayoutEffect(
     () => () => {
       setMessage(null);
       setConfirmingDelete(false);
       setConfirmTryOnId(null);
+      setSharing(false);
     },
     [],
   );
@@ -367,7 +371,11 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
                 >
                   <ShoppingBag className="size-3.5" /> A la charola
                 </Button>
+                <Button size="sm" variant="secondary" onClick={() => setSharing(true)} disabled={busy}>
+                  <Share2 className="size-3.5" /> Compartir
+                </Button>
               </div>
+              {sharing && <ShareDialog kind="outfit" outfit={outfit} byId={byId} tryOn={cover} onClose={() => setSharing(false)} />}
               {wornToday && <p className="-mt-2 text-xs text-muted">¿Te equivocaste? Vuelve a tocar “Usado hoy” para desmarcarlo.</p>}
               <StatusMessage message={message} />
 

@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+import type { SavedOutfit } from "@/lib/schemas/outfit";
+import { garmentShareData, isOwnerPhotoUrl, outfitShareData, parseShare, shareCover, type PhotoCheck } from "@/lib/schemas/share";
+import { isLocalOrigin, shareLinks, shareMessage, shareUrl } from "@/lib/share-links";
+import { decodeFirestoreFields } from "@/lib/server/firestore-rest";
+import { makeGarment } from "./fixtures";
+
+const BUCKET = "que-me-pongo.firebasestorage.app";
+const check: PhotoCheck = { bucket: BUCKET, allowEmulator: false };
+const ID = "AbCdEfGhIjKlMnOpQrSt";
+
+/** URL de descarga de Storage como las que guarda la app. */
+function storageUrl(path: string, bucket = BUCKET): string {
+  return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media&token=abc`;
+}
+
+function photo(uid: string, name: string) {
+  return {
+    id: name,
+    path: `users/${uid}/garments/g/${name}.jpg`,
+    url: storageUrl(`users/${uid}/garments/g/${name}.jpg`),
+    thumbPath: `users/${uid}/garments/g/${name}-thumb.jpg`,
+    thumbUrl: storageUrl(`users/${uid}/garments/g/${name}-thumb.jpg`),
+    width: 900,
+    height: 1200,
+    view: "frente" as const,
+  };
+}
+
+const sweater = makeGarment({
+  type: "sudadera",
+  name: "Sudadera negra",
+  priceMXN: 450,
+  size: "M",
+  condition: "usada",
+  brand: "Zara",
+  wornDates: ["2026-11-30"],
+  photos: [photo("alice", "p1"), photo("alice", "p2")],
+});
+
+function outfit(overrides: Partial<SavedOutfit> = {}): SavedOutfit {
+  return {
+    id: "o1",
+    title: "Urbano de verano",
+    items: { top: sweater.id, bottom: "borrada", accessories: [] },
+    source: "manual",
+    favorite: false,
+    wornDates: ["2026-12-01"],
+    createdAt: null,
+    itemsEditedAt: null,
+    analysis: null,
+    formality: "casual",
+    season: "verano",
+    occasion: null,
+    explanation: "Te queda bien por tu complexión.",
+    tips: [],
+    ...overrides,
+  };
+}
+
+describe("Compartir: lo que se guarda en el link", () => {
+  it("una prenda lleva sus fotos y su ficha, sin precio, talla, estado ni usos", () => {
+    const data = garmentShareData("alice", sweater);
+    expect(data).toMatchObject({ ownerUid: "alice", kind: "garment", refId: sweater.id, title: "Sudadera negra", outfit: null });
+    expect(data.garment?.photos).toHaveLength(2);
+    expect(data.garment?.brand).toBe("Zara");
+    const text = JSON.stringify(data);
+    for (const hidden of ["priceMXN", "size", "condition", "wornDates", "450", "usada"]) expect(text).not.toContain(hidden);
+  });
+
+  it("un outfit lleva sus prendas que existen, sin comentarios; la foto del probador solo si se elige", () => {
+    const byId = new Map([[sweater.id, sweater]]);
+    const tryOn = { image: { path: "x", url: storageUrl("users/alice/tryons/t1.jpg"), thumbPath: "y", thumbUrl: storageUrl("users/alice/tryons/t1-thumb.jpg"), width: 1024, height: 1024 } };
+    const plain = outfitShareData("alice", outfit(), byId, null);
+    expect(plain.outfit?.pieces).toEqual([{ slot: "top", name: "Sudadera negra", type: "sudadera", photo: expect.objectContaining({ url: sweater.photos[0].url }) }]);
+    expect(plain.outfit?.tryOn).toBeNull();
+    expect(JSON.stringify(plain)).not.toContain("complexión");
+    expect(shareCover(plain)?.url).toBe(sweater.photos[0].url);
+
+    const withPhoto = outfitShareData("alice", outfit(), byId, tryOn);
+    expect(shareCover(withPhoto)?.url).toBe(tryOn.image.url);
+  });
+});
+
+describe("Compartir: la página pública", () => {
+  it("solo acepta fotos de nuestro bucket y de la carpeta de quien compartió", () => {
+    expect(isOwnerPhotoUrl(storageUrl("users/alice/garments/g/p1.jpg"), "alice", check)).toBe(true);
+    expect(isOwnerPhotoUrl(storageUrl("users/bob/garments/g/p1.jpg"), "alice", check)).toBe(false);
+    expect(isOwnerPhotoUrl(storageUrl("users/alice/p1.jpg", "otro-bucket"), "alice", check)).toBe(false);
+    expect(isOwnerPhotoUrl(storageUrl("users/alice/../bob/p1.jpg"), "alice", check)).toBe(false);
+    expect(isOwnerPhotoUrl("https://evil.example/v0/b/x/o/users%2Falice%2Fp.jpg", "alice", check)).toBe(false);
+    expect(isOwnerPhotoUrl("http://127.0.0.1:9199/v0/b/" + BUCKET + "/o/users%2Falice%2Fp.jpg", "alice", check)).toBe(false);
+    expect(isOwnerPhotoUrl("http://127.0.0.1:9199/v0/b/" + BUCKET + "/o/users%2Falice%2Fp.jpg", "alice", { ...check, allowEmulator: true })).toBe(true);
+    expect(isOwnerPhotoUrl("no es url", "alice", check)).toBe(false);
+  });
+
+  it("lee el documento de la API REST de Firestore", () => {
+    const fields = {
+      title: { stringValue: "Sudadera negra" },
+      count: { integerValue: "3" },
+      ok: { booleanValue: true },
+      none: { nullValue: null },
+      updatedAt: { timestampValue: "2026-12-02T18:00:00Z" },
+      garment: { mapValue: { fields: { photos: { arrayValue: { values: [{ mapValue: { fields: { width: { integerValue: "900" } } } }] } } } } },
+      empty: { arrayValue: {} },
+    };
+    expect(decodeFirestoreFields(fields)).toEqual({
+      title: "Sudadera negra",
+      count: 3,
+      ok: true,
+      none: null,
+      updatedAt: "2026-12-02T18:00:00Z",
+      garment: { photos: [{ width: 900 }] },
+      empty: [],
+    });
+  });
+
+  it("valida el link y descarta lo que no es del clóset de quien compartió", () => {
+    const data = { ...garmentShareData("alice", sweater), updatedAt: "2026-12-02T18:00:00Z" };
+    const share = parseShare(ID, data, check);
+    expect(share?.kind).toBe("garment");
+    expect(share?.updatedAt?.toISOString()).toBe("2026-12-02T18:00:00.000Z");
+
+    // Una foto ajena se quita; si no queda ninguna, no hay nada que mostrar.
+    const mixed = { ...data, garment: { ...data.garment!, photos: [data.garment!.photos[0], { ...data.garment!.photos[1], url: "https://evil.example/x.jpg" }] } };
+    expect(parseShare(ID, mixed, check)?.garment?.photos).toHaveLength(1);
+    const foreign = { ...data, ownerUid: "bob" };
+    expect(parseShare(ID, foreign, check)).toBeNull();
+
+    expect(parseShare("../users/alice", data, check)).toBeNull();
+    expect(parseShare(ID, { ...data, kind: "otra" }, check)).toBeNull();
+  });
+});
+
+describe("Compartir: links a cada red", () => {
+  const url = shareUrl(ID, "https://quemepongo.app/");
+  const text = shareMessage("outfit", "Urbano de verano");
+
+  it("arma el link público y el mensaje", () => {
+    expect(url).toBe(`https://quemepongo.app/compartir/${ID}`);
+    expect(text).toBe("Mira este outfit: Urbano de verano");
+    expect(shareMessage("garment", "Sudadera")).toBe("Mira esta prenda de mi clóset: Sudadera");
+  });
+
+  it("codifica el mensaje y el link para cada red", () => {
+    const links = shareLinks({ url, text, image: "https://img.example/a.jpg?x=1&y=2" });
+    expect(links.whatsapp).toBe(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`);
+    expect(new URL(links.facebook).searchParams.get("u")).toBe(url);
+    expect(new URL(links.x).searchParams.get("text")).toBe(text);
+    expect(new URL(links.x).searchParams.get("url")).toBe(url);
+    expect(new URL(links.telegram).searchParams.get("url")).toBe(url);
+    expect(new URL(links.pinterest).searchParams.get("media")).toBe("https://img.example/a.jpg?x=1&y=2");
+    expect(links.email.startsWith("mailto:?subject=")).toBe(true);
+    expect(decodeURIComponent(links.email.split("body=")[1])).toBe(`${text}\n\n${url}`);
+  });
+
+  it("avisa cuando la app corre en tu compu", () => {
+    expect(isLocalOrigin("http://localhost:3000")).toBe(true);
+    expect(isLocalOrigin("http://192.168.1.20:3000")).toBe(true);
+    expect(isLocalOrigin("https://quemepongo.app")).toBe(false);
+  });
+});

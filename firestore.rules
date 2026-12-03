@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Cada usuario solo puede leer y escribir sus propios datos, en users/{uid}.
-// No hay datos públicos ni compartidos entre usuarios.
+// Lo único público son los links para compartir (shares/{id}): se leen sabiendo su id.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner(uid) {
@@ -21,6 +21,36 @@ service cloud.firestore {
           && collection in ['garments', 'outfits', 'shoppingLists', 'tryons']
           && request.resource.data.size() < 200;
       }
+    }
+
+    // Links para compartir una prenda o un outfit: una copia con sus fotos y su ficha.
+    // Cualquiera con el link puede leer ESE documento (get), pero nadie puede listar los de otros.
+    // Solo su dueño lo crea, lo actualiza o lo borra, y no puede pasarlo a nombre de otro.
+    match /shares/{shareId} {
+      function validShare(data) {
+        return data.keys().hasOnly(['ownerUid', 'kind', 'refId', 'title', 'garment', 'outfit', 'createdAt', 'updatedAt'])
+          && data.refId is string && data.refId.size() > 0 && data.refId.size() <= 128
+          && data.title is string && data.title.size() <= 120
+          && (
+            (data.kind == 'garment' && data.outfit == null
+              && data.garment is map && data.garment.photos is list && data.garment.photos.size() <= 6)
+            || (data.kind == 'outfit' && data.garment == null
+              && data.outfit is map && data.outfit.pieces is list && data.outfit.pieces.size() <= 12)
+          );
+      }
+
+      allow get: if true;
+      allow list: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid
+        && validShare(request.resource.data);
+      allow update: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.refId == resource.data.refId
+        && validShare(request.resource.data);
+      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
     }
   }
 }

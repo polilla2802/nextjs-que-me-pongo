@@ -6,7 +6,19 @@
  * @firebase/rules-unit-testing, que exige Node 24).
  */
 import { deleteApp, initializeApp, type FirebaseApp } from "firebase/app";
-import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc, terminate } from "firebase/firestore";
+import {
+  collection,
+  connectFirestoreEmulator,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  query,
+  setDoc,
+  terminate,
+  where,
+} from "firebase/firestore";
 import { connectStorageEmulator, getBytes, getStorage, ref, uploadBytes } from "firebase/storage";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -77,6 +89,50 @@ describe("Firestore", () => {
     await expect(getDoc(doc(bob.db, "users/alice/garments/g1"))).rejects.toMatchObject({
       code: "permission-denied",
     });
+  });
+});
+
+describe("Links para compartir (shares)", () => {
+  const garmentShare = {
+    ownerUid: "alice",
+    kind: "garment",
+    refId: "g1",
+    title: "Playera negra",
+    garment: { type: "playera", photos: [{ url: "u", thumbUrl: "t", width: 1, height: 1 }] },
+    outfit: null,
+  };
+
+  it("el dueño crea el link y cualquiera lo lee por su id, aun sin sesión", async () => {
+    await setDoc(doc(alice.db, "shares/s1"), garmentShare);
+    expect((await getDoc(doc(anon.db, "shares/s1"))).data()?.title).toBe("Playera negra");
+    expect((await getDoc(doc(bob.db, "shares/s1"))).exists()).toBe(true);
+  });
+
+  it("nadie puede listar los links ajenos; el dueño sí ve los suyos", async () => {
+    await expect(getDocs(collection(anon.db, "shares"))).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(getDocs(query(collection(bob.db, "shares"), where("ownerUid", "==", "alice")))).rejects.toMatchObject({
+      code: "permission-denied",
+    });
+    const own = await getDocs(query(collection(alice.db, "shares"), where("ownerUid", "==", "alice"), where("refId", "==", "g1")));
+    expect(own.size).toBe(1);
+  });
+
+  it("no se puede crear un link a nombre de otro ni con campos de más", async () => {
+    await expect(setDoc(doc(bob.db, "shares/s2"), garmentShare)).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(setDoc(doc(alice.db, "shares/s3"), { ...garmentShare, priceMXN: 450 })).rejects.toMatchObject({
+      code: "permission-denied",
+    });
+    await expect(setDoc(doc(anon.db, "shares/s4"), garmentShare)).rejects.toMatchObject({ code: "permission-denied" });
+  });
+
+  it("solo el dueño lo actualiza o lo borra", async () => {
+    await expect(setDoc(doc(bob.db, "shares/s1"), { ...garmentShare, ownerUid: "bob" })).rejects.toMatchObject({
+      code: "permission-denied",
+    });
+    await expect(deleteDoc(doc(bob.db, "shares/s1"))).rejects.toMatchObject({ code: "permission-denied" });
+    await setDoc(doc(alice.db, "shares/s1"), { ...garmentShare, title: "Playera negra lisa" });
+    await deleteDoc(doc(alice.db, "shares/s1"));
+    expect((await getDoc(doc(anon.db, "shares/s1"))).exists()).toBe(false);
   });
 });
 
