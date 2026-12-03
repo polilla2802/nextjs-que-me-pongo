@@ -4,6 +4,7 @@ import {
   CalendarCheck,
   Check,
   ExternalLink,
+  History,
   Lightbulb,
   Pencil,
   SearchX,
@@ -19,6 +20,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useLayoutEffect, useMemo, useState } from "react";
 import { GarmentPhoto } from "@/components/closet/garment-photo";
 import { ShareDialog } from "@/components/share/share-dialog";
+import { OutdatedTryOnBadge } from "@/components/tryon/outdated-badge";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/choice-chips";
 import { cn } from "@/components/ui/cn";
@@ -296,7 +298,7 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
               <RulesCheck items={draft.items} byId={byId} today={today} formality={draft.formality} season={draft.season} />
 
               {itemsChanged && records.length > 0 && (
-                <p className="text-xs text-muted">Las fotos del probador que ya tienes quedarán como de la versión anterior.</p>
+                <p className="text-xs text-muted">Tus fotos del probador no se borran, pero quedarán marcadas como desactualizadas.</p>
               )}
               <StatusMessage message={message} />
               <div className="flex flex-wrap-reverse items-center justify-between gap-3 border-t border-line pt-4">
@@ -555,7 +557,13 @@ function OutfitHero({
         })}
       </div>
       {hasOlder && (
-        <p className="text-xs text-muted">Tus fotos del probador son de una versión anterior de este outfit. Pruébatelo de nuevo para verlo como quedó.</p>
+        <p className="flex items-start gap-1.5 text-xs text-muted">
+          <History className="mt-px size-3.5 shrink-0" aria-hidden />
+          <span>
+            Tus fotos del probador de este outfit están desactualizadas: son de antes de que cambiaras sus prendas. Siguen abajo; pruébatelo de
+            nuevo para verlo como quedó.
+          </span>
+        </p>
       )}
     </div>
   );
@@ -642,11 +650,7 @@ function TryOnPhotos({
                       Portada
                     </span>
                   )}
-                  {!current && (
-                    <span className="pointer-events-none absolute left-2 top-2 bg-paper/90 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
-                      Versión anterior
-                    </span>
-                  )}
+                  {!current && <OutdatedTryOnBadge className="absolute left-2 top-2" />}
                   <span className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-paper/90 opacity-0 transition-opacity group-hover:opacity-100">
                     <ExternalLink className="size-3.5" />
                   </span>

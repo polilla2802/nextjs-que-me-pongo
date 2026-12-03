@@ -8,6 +8,7 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GradeBadge } from "@/components/ui/grade-badge";
+import { OutdatedTryOnBadge } from "@/components/tryon/outdated-badge";
 import { PageSkeleton } from "@/components/ui/skeletons";
 import { currentReview, inferFormality } from "@/lib/cabina/analysis";
 import { useToday } from "@/lib/client/use-today";
@@ -205,8 +206,10 @@ function OutfitCard({ outfit, byId, today, busy, confirming, onToggleWorn, tryOn
           </div>
         </div>
       ) : (
-        <Link href={href} aria-label={`Ver ${outfit.title}`} className="block">
+        <Link href={href} aria-label={`Ver ${outfit.title}`} className="relative block">
           <OutfitMosaic ids={ids} byId={byId} sizes="(min-width: 1024px) 15vw, 45vw" />
+          {/* Tiene fotos del probador, pero de antes de cambiarle prendas: no se borran, se ven en el outfit. */}
+          {tryOns.length > 0 && <OutdatedTryOnBadge label="Foto desactualizada" className="absolute left-2 top-2" />}
         </Link>
       )}
 
