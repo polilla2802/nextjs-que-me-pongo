@@ -4,7 +4,9 @@ import { Check, Copy, Link2Off, Mail, Share2 } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { GradeBadge } from "@/components/ui/grade-badge";
 import { Sheet } from "@/components/ui/sheet";
+import { currentReview } from "@/lib/cabina/analysis";
 import { describeSaveError } from "@/lib/data/garments";
 import { deleteShare, findShare, newShareId, saveShare } from "@/lib/data/shares";
 import { useCurrentUser } from "@/lib/firebase/auth-context";
@@ -30,27 +32,35 @@ type Props = { onClose: () => void } & (
 
 type LinkState = { status: "preparing" } | { status: "ready"; id: string } | { status: "removed" } | { status: "error"; message: string };
 
-type PublishResult = { link: LinkState; withTryOn: boolean };
+/** Lo que lleva un link de outfit: la foto del probador (apagada si no la eliges) y el análisis del estilista (prendido). */
+type ShareChoices = { withTryOn: boolean; withAnalysis: boolean };
+
+const DEFAULT_CHOICES: ShareChoices = { withTryOn: false, withAnalysis: true };
+
+type PublishResult = { link: LinkState; choices: ShareChoices };
 
 /**
- * Reusa el link que ya tenga la prenda u outfit, con los datos de ahora y como estaba la foto del probador,
- * o crea uno con `idForNew`.
+ * Reusa el link que ya tenga la prenda u outfit, con los datos de ahora y lo que se eligió para él
+ * (foto del probador y análisis), o crea uno con `idForNew`.
  */
 async function publishShare(
   uid: string,
   refId: string,
   idForNew: string,
   canIncludeTryOn: boolean,
-  dataFor: (includeTryOn: boolean) => ShareData,
+  dataFor: (choices: ShareChoices) => ShareData,
 ): Promise<PublishResult> {
   try {
     const existing = await findShare(uid, refId);
-    const withTryOn = canIncludeTryOn && Boolean(existing?.withTryOn);
+    const choices: ShareChoices = {
+      withTryOn: canIncludeTryOn && Boolean(existing?.withTryOn),
+      withAnalysis: existing?.withAnalysis ?? DEFAULT_CHOICES.withAnalysis,
+    };
     const id = existing?.id ?? idForNew;
-    await saveShare(id, dataFor(withTryOn), existing != null);
-    return { link: { status: "ready", id }, withTryOn };
+    await saveShare(id, dataFor(choices), existing != null);
+    return { link: { status: "ready", id }, choices };
   } catch (error) {
-    return { link: { status: "error", message: describeSaveError(error) }, withTryOn: false };
+    return { link: { status: "error", message: describeSaveError(error) }, choices: DEFAULT_CHOICES };
   }
 }
 
@@ -71,7 +81,7 @@ export function ShareDialog(props: Props) {
   const user = useCurrentUser();
   const [firstId] = useState(newShareId);
   const [link, setLink] = useState<LinkState>({ status: "preparing" });
-  const [withTryOn, setWithTryOn] = useState(false);
+  const [choices, setChoices] = useState<ShareChoices>(DEFAULT_CHOICES);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [copy, setCopy] = useState<"idle" | "done" | "failed">("idle");
@@ -81,16 +91,29 @@ export function ShareDialog(props: Props) {
   const refId = isGarment ? props.garment.id : props.outfit.id;
   const title = isGarment ? props.garment.name : props.outfit.title;
   const canIncludeTryOn = props.kind === "outfit" && props.tryOn != null;
+  // El análisis del estilista solo se comparte si corresponde al outfit como está ahora.
+  const review = props.kind === "outfit" ? currentReview(props.outfit, props.byId) : null;
+  const staleReview = props.kind === "outfit" && props.outfit.analysis != null && review == null;
 
-  function dataFor(includeTryOn: boolean): ShareData {
+  function dataFor({ withTryOn, withAnalysis }: ShareChoices): ShareData {
     return props.kind === "garment"
       ? garmentShareData(user.uid, props.garment)
-      : outfitShareData(user.uid, props.outfit, props.byId, includeTryOn ? props.tryOn : null);
+      : outfitShareData(user.uid, props.outfit, props.byId, { tryOn: withTryOn ? props.tryOn : null, review, hideAnalysis: !withAnalysis });
   }
 
   function apply(result: PublishResult) {
-    setWithTryOn(result.withTryOn);
+    setChoices(result.choices);
     setLink(result.link);
+  }
+
+  /** Cambia lo que lleva el link (foto del probador o análisis) y lo vuelve a publicar. */
+  function choose(next: ShareChoices) {
+    if (link.status !== "ready") return;
+    const { id } = link;
+    void run(async () => {
+      await saveShare(id, dataFor(next), true);
+      setChoices(next);
+    });
   }
 
   const publishOnOpen = useEffectEvent(() => publishShare(user.uid, refId, firstId, canIncludeTryOn, dataFor));
@@ -148,12 +171,13 @@ export function ShareDialog(props: Props) {
   const origin = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || (typeof window === "undefined" ? "" : window.location.origin)).replace(/\/+$/, "");
   const url = link.status === "ready" ? shareUrl(link.id, origin) : "";
   const message = shareMessage(props.kind, title);
-  const preview = shareCover(dataFor(withTryOn));
+  const shown = dataFor(choices);
+  const preview = shareCover(shown);
   const links = link.status === "ready" ? shareLinks({ url, text: message, image: preview?.url }) : null;
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   const subtitle = isGarment
     ? `${GARMENT_TYPE_NAMES[props.garment.type]} · ${FORMALITY_LABELS[props.garment.formality]}`
-    : [pluralize(dataFor(false).outfit?.pieces.length ?? 0, "prenda", "prendas"), props.outfit.formality && FORMALITY_LABELS[props.outfit.formality]]
+    : [pluralize(shown.outfit?.pieces.length ?? 0, "prenda", "prendas"), props.outfit.formality && FORMALITY_LABELS[props.outfit.formality]]
         .filter(Boolean)
         .join(" · ");
 
@@ -170,24 +194,46 @@ export function ShareDialog(props: Props) {
             <p className="mt-1 text-xs text-muted">
               {isGarment
                 ? "Tu amigo verá sus fotos y su ficha. No verá el precio, la talla, su estado ni cuántas veces la usaste."
-                : "Tu amigo verá sus prendas y para qué es. No verá comentarios, calificaciones ni cuántas veces lo usaste."}
+                : "Tu amigo verá sus prendas y para qué es. No verá cuántas veces lo usaste."}
             </p>
           </div>
         </div>
+
+        {review && link.status !== "removed" && (
+          <label className="flex cursor-pointer items-start gap-2.5 border border-line p-3 text-sm has-disabled:cursor-default">
+            <input
+              type="checkbox"
+              checked={choices.withAnalysis}
+              disabled={link.status !== "ready" || saving}
+              onChange={(event) => choose({ ...choices, withAnalysis: event.target.checked })}
+              className="mt-0.5 size-4 shrink-0 accent-ink"
+            />
+            <span>
+              <span className="flex flex-wrap items-center gap-1.5 font-semibold">
+                Incluir el análisis del estilista
+                <GradeBadge grade={review.grade} ok={review.rulesOk} />
+              </span>
+              <span className="block text-xs text-muted">
+                Su calificación y sus comentarios, como los ves tú. Pueden mencionar tu cuerpo o tu tono de piel.
+              </span>
+            </span>
+          </label>
+        )}
+
+        {staleReview && link.status !== "removed" && (
+          <p className="border-l-2 border-brass bg-cream/40 px-3 py-2 text-xs">
+            El análisis del estilista es de antes de que cambiaras este outfit, así que no se comparte. Vuelve a analizarlo
+            para incluirlo.
+          </p>
+        )}
 
         {canIncludeTryOn && link.status !== "removed" && (
           <label className="flex cursor-pointer items-start gap-2.5 border border-line p-3 text-sm has-disabled:cursor-default">
             <input
               type="checkbox"
-              checked={withTryOn}
+              checked={choices.withTryOn}
               disabled={link.status !== "ready" || saving}
-              onChange={(event) => {
-                const next = event.target.checked;
-                if (link.status === "ready") void run(async () => {
-                  await saveShare(link.id, dataFor(next), true);
-                  setWithTryOn(next);
-                });
-              }}
+              onChange={(event) => choose({ ...choices, withTryOn: event.target.checked })}
               className="mt-0.5 size-4 shrink-0 accent-ink"
             />
             <span>

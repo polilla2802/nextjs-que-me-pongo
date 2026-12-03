@@ -12,13 +12,14 @@ import {
   type Style,
 } from "./enums";
 import { PATTERNS, type Garment, type GarmentColor, type Pattern } from "./garment";
-import { OUTFIT_SLOTS, outfitPieces, type OutfitSlot, type SavedOutfit } from "./outfit";
+import { OUTFIT_SLOTS, outfitPieces, type OutfitReviewContent, type OutfitSlot, type SavedOutfit } from "./outfit";
 import type { TryOnRecord } from "./tryon";
 
 /**
  * Links para compartir una prenda o un outfit con un amigo: una copia pública en `shares/{id}`.
  * Cualquiera con el link puede leer ese documento (nadie puede listar la colección) y la página
  * `/compartir/[id]` lo muestra. Solo lleva lo que se ve de la prenda: nada de precio, talla, estado ni usos.
+ * De un outfit también va el análisis del estilista, si lo tiene al día y no se ocultó al compartir.
  */
 
 export const SHARE_KINDS = ["garment", "outfit"] as const;
@@ -32,6 +33,11 @@ const MAX_TEXT = 600;
 const MAX_PHOTOS = 6;
 const MAX_PIECES = 12;
 const HEX = /^#[0-9A-F]{6}$/i;
+// Los mismos topes con los que el servidor recorta el análisis del estilista.
+const MAX_VERDICT = 60;
+const MAX_REVIEW_TEXT = 700;
+const MAX_REVIEW_ITEM = 240;
+const MAX_REVIEW_ITEMS = 6;
 
 export type SharedPhoto = { url: string; thumbUrl: string; width: number; height: number };
 
@@ -51,6 +57,9 @@ export type SharedGarment = {
 
 export type SharedPiece = { slot: OutfitSlot | "accessory"; name: string; type: GarmentType; photo: SharedPhoto };
 
+/** El análisis del estilista, como se ve en la app: calificación y textos, sin el modelo, el costo ni la firma. */
+export type SharedReview = OutfitReviewContent;
+
 export type SharedOutfit = {
   formality: Formality | null;
   season: Season | null;
@@ -58,6 +67,10 @@ export type SharedOutfit = {
   pieces: SharedPiece[];
   /** La foto del probador (se ve el cuerpo de quien comparte): solo si lo eligió. */
   tryOn: SharedPhoto | null;
+  /** El análisis del estilista, si está al día con sus prendas y no se ocultó al compartir. */
+  analysis: SharedReview | null;
+  /** Se eligió no compartir el análisis: se recuerda al volver a abrir Compartir. */
+  hideAnalysis: boolean;
 };
 
 /** Lo que se guarda en shares/{id}, sin las fechas (las pone Firestore). */
@@ -96,15 +109,45 @@ export function garmentShareData(ownerUid: string, garment: Garment): ShareData 
   };
 }
 
+/** Copia solo lo que se ve del análisis: nada del modelo, el costo, la firma ni la fecha. */
+function sharedReview(review: OutfitReviewContent): SharedReview {
+  const list = (items: ReadonlyArray<string>) => items.slice(0, MAX_REVIEW_ITEMS).map((item) => item.slice(0, MAX_REVIEW_ITEM));
+  return {
+    grade: review.grade,
+    verdict: review.verdict.slice(0, MAX_VERDICT),
+    formality: review.formality,
+    season: review.season,
+    rulesGrade: review.rulesGrade,
+    rulesOk: review.rulesOk,
+    broken: list(review.broken),
+    description: review.description.slice(0, MAX_REVIEW_TEXT),
+    whyItWorks: list(review.whyItWorks),
+    features: list(review.features),
+    occasions: [...review.occasions],
+    useCases: list(review.useCases),
+    improvements: list(review.improvements),
+  };
+}
+
+export type OutfitShareOptions = {
+  /** La foto del probador de sus prendas actuales: solo si se eligió compartirla. */
+  tryOn?: Pick<TryOnRecord, "image"> | null;
+  /** El análisis del estilista, solo si está al día con sus prendas (ver `currentReview`). */
+  review?: OutfitReviewContent | null;
+  /** No compartir el análisis aunque lo tenga. */
+  hideAnalysis?: boolean;
+};
+
 /**
- * Lo que ve tu amigo de un outfit: sus prendas (nombre y foto principal) y para qué es.
- * Sin el comentario de La Cabina ni el del estilista (pueden hablar de tu cuerpo). La foto del probador solo va si la eliges.
+ * Lo que ve tu amigo de un outfit: sus prendas (nombre y foto principal), para qué es y el análisis del estilista
+ * (puede hablar de tu cuerpo: se puede ocultar). Sin el comentario de La Cabina al armarlo ni cuántas veces lo usaste.
+ * La foto del probador solo va si la eliges.
  */
 export function outfitShareData(
   ownerUid: string,
   outfit: SavedOutfit,
   byId: ReadonlyMap<string, Garment>,
-  tryOn: Pick<TryOnRecord, "image"> | null,
+  { tryOn = null, review = null, hideAnalysis = false }: OutfitShareOptions = {},
 ): ShareData {
   const pieces = outfitPieces(outfit.items).flatMap(({ slot, id }) => {
     const garment = byId.get(id);
@@ -122,8 +165,19 @@ export function outfitShareData(
       occasion: outfit.occasion,
       pieces: pieces.slice(0, MAX_PIECES),
       tryOn: tryOn ? sharedPhoto(tryOn.image) : null,
+      analysis: review && !hideAnalysis ? sharedReview(review) : null,
+      hideAnalysis,
     },
   };
+}
+
+/**
+ * Lo que se eligió la última vez en un link que ya existe (su campo `outfit` tal como está en Firestore):
+ * si lleva la foto del probador y si comparte el análisis. Los links de antes del análisis lo comparten.
+ */
+export function shareChoices(outfit: unknown): { withTryOn: boolean; withAnalysis: boolean } {
+  const fields = outfit && typeof outfit === "object" ? (outfit as { tryOn?: unknown; hideAnalysis?: unknown }) : {};
+  return { withTryOn: Boolean(fields.tryOn), withAnalysis: fields.hideAnalysis !== true };
 }
 
 /** La foto para la vista previa del link (WhatsApp, redes): la del probador, o la principal de la prenda o del outfit. */
@@ -216,6 +270,34 @@ const pieceSchema = z.object({
   photo: photoSchema,
 });
 
+/** Una lista de textos del análisis: descarta lo que no es texto y recorta cada uno. */
+const reviewItems = z
+  .array(z.unknown())
+  .catch([])
+  .transform((list) =>
+    list
+      .filter((item): item is string => typeof item === "string" && item.trim() !== "")
+      .slice(0, MAX_REVIEW_ITEMS)
+      .map((item) => item.slice(0, MAX_REVIEW_ITEM)),
+  );
+
+/** El análisis del estilista: sin una calificación válida o su formalidad, no se muestra. */
+const reviewSchema = z.object({
+  grade: z.number().min(0).max(10),
+  verdict: text(MAX_VERDICT),
+  formality: z.enum(FORMALITIES),
+  season: z.enum(SEASONS).nullable().catch(null),
+  rulesGrade: z.number().min(0).max(10),
+  rulesOk: z.boolean().catch(true),
+  broken: reviewItems,
+  description: text(MAX_REVIEW_TEXT),
+  whyItWorks: reviewItems,
+  features: reviewItems,
+  occasions: knownValues(OCCASIONS),
+  useCases: reviewItems,
+  improvements: reviewItems,
+});
+
 const outfitSchema = z.object({
   formality: z.enum(FORMALITIES).nullable().catch(null),
   season: z.enum(SEASONS).nullable().catch(null),
@@ -230,6 +312,8 @@ const outfitSchema = z.object({
       }),
     ),
   tryOn: photoSchema.nullable().catch(null),
+  analysis: reviewSchema.nullable().catch(null),
+  hideAnalysis: z.boolean().catch(false),
 });
 
 const shareSchema = z.object({
@@ -268,5 +352,6 @@ export function parseShare(id: string, data: unknown, photoCheck: PhotoCheck): S
   const pieces = outfit?.pieces.filter((piece) => own(piece.photo)).slice(0, MAX_PIECES) ?? [];
   if (!outfit || !pieces.length) return null;
   const tryOn = outfit.tryOn && own(outfit.tryOn) ? outfit.tryOn : null;
-  return { id, ownerUid, kind, refId, title, updatedAt, garment: null, outfit: { ...outfit, pieces, tryOn } };
+  const analysis = outfit.hideAnalysis ? null : outfit.analysis;
+  return { id, ownerUid, kind, refId, title, updatedAt, garment: null, outfit: { ...outfit, pieces, tryOn, analysis } };
 }

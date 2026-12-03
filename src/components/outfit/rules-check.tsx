@@ -1,6 +1,6 @@
 "use client";
 
-import { Lightbulb, RotateCcw, ShieldAlert } from "lucide-react";
+import { Lightbulb, RotateCcw } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
 import { swatchBackground } from "@/components/ui/color-swatches";
@@ -22,6 +22,7 @@ import { COLOR_FAMILY_INFO, FORMALITIES, FORMALITY_LABELS, SEASON_LABELS, type F
 import type { Garment } from "@/lib/schemas/garment";
 import type { OutfitItems } from "@/lib/schemas/outfit";
 import type { ProfileDraft } from "@/lib/schemas/profile";
+import { BrokenRules } from "./review-panel";
 
 const NO_PROFILE: ProfileDraft = {};
 
@@ -152,24 +153,6 @@ export function RulesBreakdown({
           </ul>
         </div>
       )}
-    </div>
-  );
-}
-
-/** Aviso de las reglas duras que rompe el outfit. */
-export function BrokenRules({ rules }: { rules: ReadonlyArray<string> }) {
-  return (
-    <div className="flex gap-2 border border-danger/40 bg-danger/5 p-3 text-sm">
-      <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
-      <div className="min-w-0">
-        <p className="font-semibold">Rompe {rules.length === 1 ? "una regla" : `${rules.length} reglas`} de La Cabina:</p>
-        <ul className="mt-1 list-disc pl-4">
-          {rules.map((rule) => (
-            <li key={rule}>{rule.charAt(0).toUpperCase() + rule.slice(1)}</li>
-          ))}
-        </ul>
-        <p className="mt-1 text-xs text-muted">La Cabina no te lo propondría así.</p>
-      </div>
     </div>
   );
 }

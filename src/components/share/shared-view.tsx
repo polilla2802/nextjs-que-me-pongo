@@ -1,6 +1,7 @@
 import { Sparkles } from "lucide-react";
 import Image from "next/image";
 import type { ReactNode } from "react";
+import { ReviewDetails, ReviewScreen } from "@/components/outfit/review-panel";
 import { cn } from "@/components/ui/cn";
 import { FORMALITY_LABELS, GARMENT_TYPE_NAMES, OCCASION_LABELS, SEASON_LABELS, STYLE_LABELS } from "@/lib/schemas/enums";
 import { PATTERN_LABELS } from "@/lib/schemas/garment";
@@ -9,7 +10,8 @@ import type { Share, SharedGarment, SharedOutfit } from "@/lib/schemas/share";
 
 /**
  * La página pública de un link compartido (componentes de servidor, sin JavaScript en el navegador).
- * Muestra solo lo que trae el link: fotos y ficha, sin precio, talla, estado ni usos.
+ * Muestra solo lo que trae el link: fotos y ficha, sin precio, talla, estado ni usos; de un outfit, también
+ * el análisis del estilista si se compartió.
  */
 
 /** "2 dic 2026", en hora de la Ciudad de México. */
@@ -185,6 +187,17 @@ function SharedOutfitView({ title, outfit, date }: { title: string; outfit: Shar
             ))}
           </ul>
         </section>
+
+        {/* El análisis del estilista, igual que en la app. */}
+        {outfit.analysis && (
+          <section aria-label="Análisis del estilista" className="flex flex-col border border-line">
+            <ReviewScreen review={outfit.analysis} />
+            <div className="flex flex-col gap-4 p-4">
+              <ReviewDetails review={outfit.analysis} />
+              <p className="border-t border-line pt-3 text-[11px] text-muted">Lo analizó con IA el estilista de La Cabina, para estas prendas.</p>
+            </div>
+          </section>
+        )}
 
         {date && <p className="text-xs text-muted">Compartido el {date}.</p>}
       </div>

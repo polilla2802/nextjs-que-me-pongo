@@ -1,11 +1,11 @@
 "use client";
 
-import { CalendarDays, Check, Lightbulb, RefreshCw, Sparkles, type LucideIcon } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { RefreshCw, Sparkles } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { GradeBadge } from "@/components/ui/grade-badge";
-import { formatGrade, gradeColor, gradeVerdict, outfitGrade } from "@/lib/cabina/analysis";
+import { gradeVerdict, outfitGrade } from "@/lib/cabina/analysis";
 import { toAiProfile, toReviewCatalog } from "@/lib/cabina/catalog";
 import { describeAiError, requestOutfitReview } from "@/lib/client/ai-fetch";
 import { useToday } from "@/lib/client/use-today";
@@ -13,19 +13,11 @@ import { useGarments } from "@/lib/data/garments-context";
 import { useProfile } from "@/lib/data/profile-context";
 import { formatShortDate, localDateKey } from "@/lib/dates";
 import { formatApproxMXN } from "@/lib/format";
-import {
-  FORMALITIES,
-  FORMALITY_LABELS,
-  OCCASION_LABELS,
-  SEASON_LABELS,
-  SEASONS,
-  type Formality,
-  type Occasion,
-  type Season,
-} from "@/lib/schemas/enums";
+import { FORMALITIES, FORMALITY_LABELS, SEASON_LABELS, SEASONS, type Formality, type Occasion, type Season } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
 import { outfitSignature, pruneOutfit, reviewMatches, type OutfitItems, type OutfitReview } from "@/lib/schemas/outfit";
-import { BrokenRules, RulesBreakdown, useRulesCheck } from "./rules-check";
+import { ReviewDetails, ReviewScreen } from "./review-panel";
+import { RulesBreakdown, useRulesCheck } from "./rules-check";
 
 const NO_GARMENTS: Garment[] = [];
 const NO_GARMENTS_BY_ID: ReadonlyMap<string, Garment> = new Map();
@@ -198,35 +190,7 @@ export function OutfitAnalysis({
 
   return (
     <section aria-label="Análisis del outfit" className="flex flex-col border border-line">
-      <div
-        className="score-screen flex items-center justify-between gap-4 px-4 py-3.5 font-mono"
-        data-tone={gradeColor(shown.grade, shown.rulesOk)}
-      >
-        {loading ? (
-          <span aria-hidden className="crt-sweep" />
-        ) : (
-          <span key={`${shown.signature}-${shown.grade}`} aria-hidden className="score-sweep" />
-        )}
-        <div className="relative min-w-0">
-          <p className="text-[10px] uppercase tracking-[0.3em] opacity-75">Estilista de La Cabina</p>
-          <p role={loading ? "status" : undefined} className="mt-1 text-sm font-bold uppercase tracking-wide">
-            {loading ? "Analizando de nuevo…" : shown.verdict || gradeVerdict({ ok: shown.rulesOk, styleScore: shown.grade / 10 }).label}
-          </p>
-          <p className="mt-0.5 text-[11px] uppercase opacity-75">
-            Para {FORMALITY_LABELS[shown.formality]}
-            {shown.season ? ` · ${SEASON_LABELS[shown.season]}` : ""} · Reglas {formatGrade(shown.rulesGrade)}
-          </p>
-        </div>
-        <p className="relative shrink-0 text-right">
-          <span className="sr-only">Calificación del estilista: {formatGrade(shown.grade)} de 10</span>
-          <span aria-hidden className="text-4xl font-bold leading-none tabular-nums">
-            {formatGrade(shown.grade)}
-          </span>
-          <span aria-hidden className="text-sm opacity-75">
-            /10
-          </span>
-        </p>
-      </div>
+      <ReviewScreen review={shown} loading={loading} sweepKey={`${shown.signature}-${shown.grade}`} />
 
       <div className="flex flex-col gap-4 p-4">
         {pickers}
@@ -244,35 +208,7 @@ export function OutfitAnalysis({
         )}
         {error}
 
-        {shown.description && <p className="text-sm leading-relaxed text-ink/85">{shown.description}</p>}
-        <ReviewList title="Por qué se ve bien" items={shown.whyItWorks} icon={Check} />
-        {shown.features.length > 0 && (
-          <div>
-            <SectionTitle>Características</SectionTitle>
-            <ul className="mt-1.5 flex flex-wrap gap-1.5">
-              {shown.features.map((feature) => (
-                <li key={feature} className="bg-surface px-2 py-1 text-xs">
-                  {feature}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {shown.occasions.length > 0 && (
-          <div>
-            <SectionTitle>Funciona para</SectionTitle>
-            <ul className="mt-1.5 flex flex-wrap gap-1.5">
-              {shown.occasions.map((value) => (
-                <li key={value} className="border border-ink px-2 py-0.5 text-xs font-semibold">
-                  {OCCASION_LABELS[value]}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <ReviewList title="Casos de uso" items={shown.useCases} icon={CalendarDays} />
-        <ReviewList title="Para mejorarlo" items={shown.improvements} icon={Lightbulb} accent />
-        {!shown.rulesOk && <BrokenRules rules={shown.broken} />}
+        <ReviewDetails review={shown} />
 
         {check && (
           <details className="border-t border-line pt-3">
@@ -318,27 +254,6 @@ function Scanning() {
         </span>
       </p>
       <p className="relative text-[11px] uppercase opacity-75">Tarda de 10 a 30 segundos</p>
-    </div>
-  );
-}
-
-function SectionTitle({ children }: { children: ReactNode }) {
-  return <p className="text-xs font-semibold uppercase tracking-wide">{children}</p>;
-}
-
-function ReviewList({ title, items, icon: Icon, accent }: { title: string; items: ReadonlyArray<string>; icon: LucideIcon; accent?: boolean }) {
-  if (!items.length) return null;
-  return (
-    <div>
-      <SectionTitle>{title}</SectionTitle>
-      <ul className="mt-1.5 flex flex-col gap-1.5 text-sm">
-        {items.map((item) => (
-          <li key={item} className="flex gap-2">
-            <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", accent ? "text-accent" : "text-muted")} />
-            {item}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

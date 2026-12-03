@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SavedOutfit } from "@/lib/schemas/outfit";
-import { garmentShareData, isOwnerPhotoUrl, outfitShareData, parseShare, shareCover, type PhotoCheck } from "@/lib/schemas/share";
+import type { OutfitReview, SavedOutfit } from "@/lib/schemas/outfit";
+import { garmentShareData, isOwnerPhotoUrl, outfitShareData, parseShare, shareChoices, shareCover, type PhotoCheck } from "@/lib/schemas/share";
 import { isLocalOrigin, shareLinks, shareMessage, shareUrl } from "@/lib/share-links";
 import { decodeFirestoreFields } from "@/lib/server/firestore-rest";
 import { makeGarment } from "./fixtures";
@@ -58,6 +58,27 @@ function outfit(overrides: Partial<SavedOutfit> = {}): SavedOutfit {
   };
 }
 
+/** Un análisis del estilista como el que se guarda con el outfit. */
+const review: OutfitReview = {
+  grade: 8.6,
+  verdict: "Casual urbano bien resuelto",
+  description: "Un look casual y relajado.",
+  whyItWorks: ["La playera es la única prenda estampada.", "El pantalón holgado disimula la cadera."],
+  features: ["Paleta neutra", "Estilo casual urbano"],
+  occasions: ["cena", "diario", "viaje"],
+  useCases: ["Cena informal con amigos"],
+  improvements: ["Para una cena, cambia los tenis grises por los blancos."],
+  rulesGrade: 10,
+  rulesOk: true,
+  broken: [],
+  signature: "firma-de-prendas",
+  formality: "casual",
+  season: "verano",
+  model: "claude-sonnet-5-5",
+  estimatedUSD: 0.0143,
+  analyzedAt: new Date("2026-12-02T18:00:00Z"),
+};
+
 describe("Compartir: lo que se guarda en el link", () => {
   it("una prenda lleva sus fotos y su ficha, sin precio, talla, estado ni usos", () => {
     const data = garmentShareData("alice", sweater);
@@ -71,14 +92,51 @@ describe("Compartir: lo que se guarda en el link", () => {
   it("un outfit lleva sus prendas que existen, sin comentarios; la foto del probador solo si se elige", () => {
     const byId = new Map([[sweater.id, sweater]]);
     const tryOn = { image: { path: "x", url: storageUrl("users/alice/tryons/t1.jpg"), thumbPath: "y", thumbUrl: storageUrl("users/alice/tryons/t1-thumb.jpg"), width: 1024, height: 1024 } };
-    const plain = outfitShareData("alice", outfit(), byId, null);
+    const plain = outfitShareData("alice", outfit(), byId);
     expect(plain.outfit?.pieces).toEqual([{ slot: "top", name: "Sudadera negra", type: "sudadera", photo: expect.objectContaining({ url: sweater.photos[0].url }) }]);
     expect(plain.outfit?.tryOn).toBeNull();
+    expect(plain.outfit?.analysis).toBeNull();
     expect(JSON.stringify(plain)).not.toContain("complexión");
     expect(shareCover(plain)?.url).toBe(sweater.photos[0].url);
 
-    const withPhoto = outfitShareData("alice", outfit(), byId, tryOn);
+    const withPhoto = outfitShareData("alice", outfit(), byId, { tryOn });
     expect(shareCover(withPhoto)?.url).toBe(tryOn.image.url);
+  });
+
+  it("un outfit lleva el análisis del estilista como se ve, sin el modelo, el costo ni la firma; se puede ocultar", () => {
+    const byId = new Map([[sweater.id, sweater]]);
+    const data = outfitShareData("alice", outfit({ analysis: review }), byId, { review });
+    expect(data.outfit?.analysis).toEqual({
+      grade: 8.6,
+      verdict: "Casual urbano bien resuelto",
+      formality: "casual",
+      season: "verano",
+      rulesGrade: 10,
+      rulesOk: true,
+      broken: [],
+      description: "Un look casual y relajado.",
+      whyItWorks: review.whyItWorks,
+      features: review.features,
+      occasions: ["cena", "diario", "viaje"],
+      useCases: review.useCases,
+      improvements: review.improvements,
+    });
+    expect(data.outfit?.hideAnalysis).toBe(false);
+    const text = JSON.stringify(data);
+    for (const hidden of ["claude-sonnet", "0.0143", "firma-de-prendas", "analyzedAt", "complexión"]) expect(text).not.toContain(hidden);
+
+    const hidden = outfitShareData("alice", outfit({ analysis: review }), byId, { review, hideAnalysis: true });
+    expect(hidden.outfit).toMatchObject({ analysis: null, hideAnalysis: true });
+  });
+
+  it("al volver a abrir Compartir recuerda lo que se eligió; los links de antes comparten el análisis", () => {
+    const byId = new Map([[sweater.id, sweater]]);
+    const tryOn = { image: sweater.photos[0] };
+    expect(shareChoices(outfitShareData("alice", outfit(), byId, { review }).outfit)).toEqual({ withTryOn: false, withAnalysis: true });
+    expect(shareChoices(outfitShareData("alice", outfit(), byId, { tryOn, review, hideAnalysis: true }).outfit)).toEqual({ withTryOn: true, withAnalysis: false });
+    // Un link de antes del análisis (sin hideAnalysis), o de una prenda.
+    expect(shareChoices({ pieces: [], tryOn: null })).toEqual({ withTryOn: false, withAnalysis: true });
+    expect(shareChoices(null)).toEqual({ withTryOn: false, withAnalysis: true });
   });
 });
 
@@ -98,6 +156,7 @@ describe("Compartir: la página pública", () => {
     const fields = {
       title: { stringValue: "Sudadera negra" },
       count: { integerValue: "3" },
+      grade: { doubleValue: 8.6 },
       ok: { booleanValue: true },
       none: { nullValue: null },
       updatedAt: { timestampValue: "2026-12-02T18:00:00Z" },
@@ -107,6 +166,7 @@ describe("Compartir: la página pública", () => {
     expect(decodeFirestoreFields(fields)).toEqual({
       title: "Sudadera negra",
       count: 3,
+      grade: 8.6,
       ok: true,
       none: null,
       updatedAt: "2026-12-02T18:00:00Z",
@@ -129,6 +189,27 @@ describe("Compartir: la página pública", () => {
 
     expect(parseShare("../users/alice", data, check)).toBeNull();
     expect(parseShare(ID, { ...data, kind: "otra" }, check)).toBeNull();
+  });
+
+  it("muestra el análisis del outfit validado, y nada si viene mal o se ocultó", () => {
+    const byId = new Map([[sweater.id, sweater]]);
+    const data = outfitShareData("alice", outfit({ analysis: review }), byId, { review });
+    const shared = data.outfit!;
+    const withAnalysis = (analysis: unknown, extra: object = {}) => ({ ...data, outfit: { ...shared, analysis, ...extra } });
+    expect(parseShare(ID, data, check)?.outfit?.analysis).toEqual(shared.analysis);
+
+    // Un link de antes del análisis se sigue viendo, sin él.
+    const legacy = { formality: shared.formality, season: shared.season, occasion: shared.occasion, pieces: shared.pieces, tryOn: shared.tryOn };
+    expect(parseShare(ID, { ...data, outfit: legacy }, check)?.outfit).toMatchObject({ analysis: null, hideAnalysis: false });
+
+    // Sin una calificación válida no se muestra; las ocasiones desconocidas y lo que no es texto se quitan.
+    expect(parseShare(ID, withAnalysis({ ...shared.analysis, grade: 42 }), check)?.outfit?.analysis).toBeNull();
+    expect(parseShare(ID, withAnalysis({ ...shared.analysis, formality: "gala" }), check)?.outfit?.analysis).toBeNull();
+    const messy = parseShare(ID, withAnalysis({ ...shared.analysis, occasions: ["cena", "boda"], improvements: ["Cambia los tenis.", 3, null, " "] }), check);
+    expect(messy?.outfit?.analysis).toMatchObject({ occasions: ["cena"], improvements: ["Cambia los tenis."] });
+
+    // Si se ocultó, no se muestra aunque el documento lo traiga.
+    expect(parseShare(ID, withAnalysis(shared.analysis, { hideAnalysis: true }), check)?.outfit?.analysis).toBeNull();
   });
 });
 

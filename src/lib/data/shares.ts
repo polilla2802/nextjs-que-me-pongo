@@ -1,6 +1,6 @@
 import { collection, deleteDoc, doc, getDocs, query, serverTimestamp, setDoc, where, type CollectionReference } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
-import type { ShareData } from "@/lib/schemas/share";
+import { shareChoices, type ShareData } from "@/lib/schemas/share";
 
 /** Links para compartir: shares/{id}, públicos por id (ver firestore.rules). */
 function sharesCol(): CollectionReference {
@@ -16,13 +16,15 @@ function sharesFor(uid: string, refId: string) {
   return query(sharesCol(), where("ownerUid", "==", uid), where("refId", "==", refId));
 }
 
-/** El link que ya existe para esa prenda u outfit (si hubiera varios, el primero), y si lleva la foto del probador. */
-export async function findShare(uid: string, refId: string): Promise<{ id: string; withTryOn: boolean } | null> {
+/**
+ * El link que ya existe para esa prenda u outfit (si hubiera varios, el primero), y lo que se eligió para él:
+ * si lleva la foto del probador y si comparte el análisis del estilista.
+ */
+export async function findShare(uid: string, refId: string): Promise<{ id: string; withTryOn: boolean; withAnalysis: boolean } | null> {
   const snapshot = await getDocs(sharesFor(uid, refId));
   const first = snapshot.docs[0];
   if (!first) return null;
-  const outfit = first.get("outfit") as { tryOn?: unknown } | null | undefined;
-  return { id: first.id, withTryOn: Boolean(outfit?.tryOn) };
+  return { id: first.id, ...shareChoices(first.get("outfit")) };
 }
 
 /**
