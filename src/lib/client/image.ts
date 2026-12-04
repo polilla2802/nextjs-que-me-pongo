@@ -60,10 +60,151 @@ export function prepareBodyPhoto(file: File): Promise<PreparedImage> {
   return prepareImage(file, { maxSide: BODY_MAX_SIDE, maxSizeMB: 1.5 });
 }
 
-/** Resultado del probador (data URI de FASHN) → JPEG listo para guardar, con miniatura. */
-export async function prepareTryOnResult(dataUri: string): Promise<PreparedImage> {
-  const blob = await (await fetch(dataUri)).blob();
-  return prepareImage(new File([blob], "tryon.jpg", { type: blob.type || "image/jpeg" }), { maxSide: BODY_MAX_SIDE, maxSizeMB: 1.5 });
+// ── Resultado del probador ──
+//
+// Una vez se guardó una foto del probador completamente en blanco. Hay dos maneras de llegar ahí y las dos
+// se cubren: que el navegador no dibuje la foto al volver a comprimirla (browser-image-compression pinta el
+// lienzo de blanco antes de dibujar y no avisa si el dibujo falla) o que FASHN devuelva una imagen en blanco.
+
+/** Lado del muestreo para revisar si una imagen es de un solo color. */
+const SAMPLE_SIDE = 32;
+/** Desviación del brillo (0–255) por debajo de la cual una imagen es de un solo color: blanca, negra, gris… */
+const BLANK_STDEV = 4;
+/** El JPEG de FASHN se guarda tal cual si pesa menos que esto (Storage acepta hasta 5 MB). */
+const MAX_TRYON_BYTES = 4 * 1024 * 1024;
+
+export type ImageSignature = {
+  /** false si el navegador no dibujó la imagen: entonces no se sabe cómo es. */
+  drawn: boolean;
+  mean: number;
+  stdev: number;
+};
+
+/** Brillo promedio y desviación de unos pixeles RGBA (función pura: se prueba sin navegador). */
+export function signatureFromPixels(data: ArrayLike<number>): ImageSignature {
+  const count = Math.floor(data.length / 4);
+  let sum = 0;
+  let sumSquares = 0;
+  // Un JPEG decodificado es opaco: un pixel transparente quiere decir que el dibujo no ocurrió.
+  let drawn = count > 0;
+  for (let index = 0; index < count * 4; index += 4) {
+    if (data[index + 3] !== 255) drawn = false;
+    const light = 0.2126 * data[index] + 0.7152 * data[index + 1] + 0.0722 * data[index + 2];
+    sum += light;
+    sumSquares += light * light;
+  }
+  const mean = count ? sum / count : 0;
+  const stdev = count ? Math.sqrt(Math.max(0, sumSquares / count - mean * mean)) : 0;
+  return { drawn, mean, stdev };
+}
+
+/** De un solo color (como una foto en blanco). Si no se pudo dibujar, no se sabe, y no cuenta como vacía. */
+export function isBlankImage(signature: ImageSignature): boolean {
+  return signature.drawn && signature.stdev < BLANK_STDEV;
+}
+
+type DecodedImage = { image: HTMLImageElement; width: number; height: number; release: () => void };
+
+/** Abre la imagen y espera a que esté decodificada (dibujar una que no lo está no dibuja nada, sin error). */
+async function decodeImage(blob: Blob): Promise<DecodedImage> {
+  const url = URL.createObjectURL(blob);
+  const image = new Image();
+  image.src = url;
+  try {
+    await image.decode();
+  } catch {
+    URL.revokeObjectURL(url);
+    throw new ImagePrepError("No se pudo leer la foto que generó el probador.");
+  }
+  return { image, width: image.naturalWidth, height: image.naturalHeight, release: () => URL.revokeObjectURL(url) };
+}
+
+/** Dibuja la imagen en un lienzo de width × height, sin fondo; null si el navegador no da lienzo. */
+function drawOnCanvas(decoded: DecodedImage, width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return null;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(decoded.image, 0, 0, width, height);
+  return { canvas, signature: signatureFromPixels(context.getImageData(0, 0, width, height).data) };
+}
+
+function sampleSignature(decoded: DecodedImage): ImageSignature {
+  try {
+    return drawOnCanvas(decoded, SAMPLE_SIDE, SAMPLE_SIDE)?.signature ?? { drawn: false, mean: 0, stdev: 0 };
+  } catch {
+    return { drawn: false, mean: 0, stdev: 0 };
+  }
+}
+
+async function dataUriToBlob(dataUri: string): Promise<Blob> {
+  try {
+    return await (await fetch(dataUri)).blob();
+  } catch {
+    throw new ImagePrepError("No se pudo leer la foto que generó el probador.");
+  }
+}
+
+/** ¿La foto que devolvió el probador es de un solo color? (Si no se puede revisar, se da por buena.) */
+export async function isBlankTryOnImage(dataUri: string): Promise<boolean> {
+  try {
+    const decoded = await decodeImage(await dataUriToBlob(dataUri));
+    try {
+      return isBlankImage(sampleSignature(decoded));
+    } finally {
+      decoded.release();
+    }
+  } catch {
+    return false;
+  }
+}
+
+/** Miniatura de 400 px, comprobando que sí se dibujó; null si no (entonces se usa la foto completa). */
+async function tryOnThumb(decoded: DecodedImage): Promise<Blob | null> {
+  const scale = Math.min(1, THUMB_MAX_SIDE / Math.max(decoded.width, decoded.height));
+  const width = Math.max(1, Math.round(decoded.width * scale));
+  const height = Math.max(1, Math.round(decoded.height * scale));
+  try {
+    const drawn = drawOnCanvas(decoded, width, height);
+    if (!drawn?.signature.drawn) return null;
+    return await new Promise<Blob | null>((resolve) => drawn.canvas.toBlob(resolve, "image/jpeg", 0.8));
+  } catch {
+    return null;
+  }
+}
+
+export type PreparedTryOn = { main: Blob; thumb: Blob; width: number; height: number };
+
+/**
+ * Resultado del probador (data URI de FASHN) → JPEG y miniatura listos para guardar.
+ * El JPEG de FASHN se guarda tal cual: volver a dibujarlo es lo que podía dejarlo en blanco (y le bajaba calidad).
+ */
+export async function prepareTryOnResult(dataUri: string): Promise<PreparedTryOn> {
+  const source = await dataUriToBlob(dataUri);
+  const decoded = await decodeImage(source);
+  try {
+    if (isBlankImage(sampleSignature(decoded))) {
+      throw new ImagePrepError("La foto que devolvió el probador salió en blanco, así que no se guardó.");
+    }
+    let main = source;
+    if (source.type !== "image/jpeg" || source.size > MAX_TRYON_BYTES) {
+      // Rara vez: FASHN la mandó en otro formato o muy pesada. Se convierte, y se revisa que no haya quedado en blanco.
+      main = (await prepareImage(new File([source], "tryon.jpg", { type: source.type || "image/jpeg" }), { maxSide: BODY_MAX_SIDE, maxSizeMB: 1.5 })).main;
+      const converted = await decodeImage(main);
+      try {
+        if (isBlankImage(sampleSignature(converted))) throw new ImagePrepError("No se pudo convertir la foto del probador. Intenta guardarla de nuevo.");
+      } finally {
+        converted.release();
+      }
+    }
+    const thumb = await tryOnThumb(decoded);
+    if (!thumb) console.warn("[probador] el navegador no dibujó la miniatura; se guarda la foto completa como miniatura");
+    return { main, thumb: thumb ?? main, width: decoded.width, height: decoded.height };
+  } finally {
+    decoded.release();
+  }
 }
 
 async function prepareImage(file: File, options: { maxSide: number; maxSizeMB: number }): Promise<PreparedImage> {

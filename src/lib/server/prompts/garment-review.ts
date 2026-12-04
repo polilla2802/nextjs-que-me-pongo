@@ -26,7 +26,7 @@ Textos, en español de México, tuteando y mencionando las prendas por su nombre
 - features: de 3 a 5 características cortas (color, corte, material, estilo, versatilidad, nivel de formalidad).
 - occasions: las ocasiones de la lista para las que sí funciona.
 - useCases: de 2 a 4 situaciones concretas en las que conviene usarla (por ejemplo, "comida del domingo con la familia").
-- combos: de 1 a 3 outfits completos que incluyan esta prenda, armados SOLO con prendas de su clóset. En pieces van los ids cortos de las OTRAS prendas (no repitas la prenda analizada). Contando esta prenda, cada outfit lleva base completa (top + bottom, o una onepiece), calzado si hay uno que funcione, cada prenda en un lugar distinto y cumple las reglas duras. Prefiere las prendas que las reglas marcan como compatibles. title: nombre corto con gracia; reason: una frase de por qué funciona.
+- combos: de 1 a 3 outfits completos que incluyan esta prenda, armados SOLO con prendas de su clóset. En pieces van los ids cortos de las OTRAS prendas (no repitas la prenda analizada). Contando esta prenda, cada outfit lleva base completa (top + bottom, o una onepiece), calzado si hay uno que funcione, cada prenda en un lugar distinto y cumple las reglas duras. Prefiere las prendas que las reglas marcan como compatibles y no uses las que la evaluación marca en la lavandería. title: nombre corto con gracia; reason: una frase de por qué funciona.
 - tips: de 1 a 3 recomendaciones para sacarle más provecho o mejorarla: cómo llevarla, cuidados si está usada o vieja, o qué prenda le convendría comprar para combinarla si su clóset no alcanza.`;
 
 /** La prenda y la evaluación de las reglas: va después del punto de caché (cambia en cada análisis). */
@@ -36,6 +36,8 @@ export function formatGarmentReviewRequest(
   byId: ReadonlyMap<string, CatalogEntry>,
   rules: { grade: number; range: { min: number; max: number } },
   today: string,
+  /** Ids de las prendas en la lavandería: cuentan para la calificación, pero no van en los outfits. */
+  unavailable: ReadonlySet<string> = new Set(),
 ): string {
   const decimal = (value: number) => String(Math.round(value * 10) / 10);
   const aliases = (ids: ReadonlyArray<string>) =>
@@ -43,10 +45,13 @@ export function formatGarmentReviewRequest(
       .map((id) => byId.get(id)?.alias)
       .filter(Boolean)
       .join(", ");
-  const partnerLines = check.partners.map(
-    (group) =>
-      `  - ${GARMENT_CATEGORY_LABELS[group.category]}${group.base ? " (completan el outfit)" : ""}: ${group.ids.length ? aliases(group.ids) : "ninguna"}`,
-  );
+  const partnerLines = check.partners.map((group) => {
+    const ready = group.ids.filter((id) => !unavailable.has(id));
+    const washing = group.ids.filter((id) => unavailable.has(id));
+    const label = `${GARMENT_CATEGORY_LABELS[group.category]}${group.base ? " (completan el outfit)" : ""}`;
+    return `  - ${label}: ${ready.length ? aliases(ready) : "ninguna"}${washing.length ? ` (más ${aliases(washing)}, en la lavandería)` : ""}`;
+  });
+  const laundry = [...unavailable].filter((id) => byId.has(id));
   const colors = describeColors(analyzeColors([target]));
   const condition = check.condition ? GARMENT_CONDITION_INFO[check.condition] : null;
   return [
@@ -58,6 +63,7 @@ export function formatGarmentReviewRequest(
     `- Calificación de las reglas: ${decimal(rules.grade)} de 10`,
     `- Combina según las reglas con (${decimal(check.parts.combos)} de 4):`,
     ...partnerLines,
+    ...(laundry.length ? [`- En la lavandería (no las uses en los outfits que propongas): ${aliases(laundry)}`] : []),
     `- Color: ${colors}${check.favorite ? " Es de sus colores favoritos." : ""}${check.avoided ? " Tiene un color que evita." : ""} (${decimal(check.parts.color)} de 2.5)`,
     `- Estampado: ${check.quietPattern ? "no compite (liso, mezclilla o texturizado)" : "protagonista: va mejor con prendas lisas"} (${decimal(check.parts.pattern)} de 1)`,
     `- Temporada: ${check.allYear ? "todo el año" : "de una sola temporada"} (${decimal(check.parts.season)} de 1)`,

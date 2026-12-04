@@ -13,6 +13,7 @@ import { analyzeCombo, formatGrade, inferFormality, outfitGrade, scoreToGrade } 
 import { toAiCatalogItem, toAiProfile, toCatalogKeeping } from "@/lib/cabina/catalog";
 import { GARMENT_PART_MAX, scoreGarment, type GarmentCheck } from "@/lib/cabina/garment-rules";
 import { describeAiError, requestGarmentReview } from "@/lib/client/ai-fetch";
+import { inLaundry } from "@/lib/closet/laundry";
 import { useToday } from "@/lib/client/use-today";
 import { describeSaveError } from "@/lib/data/garments";
 import { useGarments } from "@/lib/data/garments-context";
@@ -116,11 +117,17 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
     setRun({ status: "loading" });
     try {
       const profile = profileState.status === "ready" ? profileState.profile : {};
+      const catalog = catalogFor(garments, garment);
+      const inCatalog = new Set(catalog.map((entry) => entry.id));
       const { review: data } = await requestGarmentReview({
         garmentId: garment.id,
         today,
         profile: toAiProfile(profile, new Date()),
-        catalog: catalogFor(garments, garment),
+        catalog,
+        // Cuentan para la calificación, pero el estilista no las propone en los outfits.
+        unavailableIds: garments
+          .filter((other) => other.id !== garment.id && inLaundry(other) && inCatalog.has(other.id))
+          .map((other) => other.id),
       });
       const result: GarmentReview = { ...data, analyzedAt: new Date() };
       setRun({ status: "done", review: result });

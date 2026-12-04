@@ -288,6 +288,11 @@ export type Garment = GarmentFields & {
   analysis: GarmentReview | null;
   /** Huella de estilo (FashionSigLIP) de la foto principal; null mientras no se calcula. */
   embedding: StoredEmbedding | null;
+  /**
+   * Desde qué día está en la lavandería (AAAA-MM-DD); null si está limpia. Lo marca la persona: nada la manda
+   * ni la saca sola. Mientras tanto, La Cabina y el estilista no la usan en sus outfits.
+   */
+  laundrySince: string | null;
 };
 
 export function formValuesFromGarment(garment: Garment): GarmentFormValues {
@@ -376,6 +381,8 @@ const storedGarmentSchema = z.object({
   ai: z.object({ model: z.string() }).nullable().catch(null),
   favorite: z.boolean().catch(false),
   archived: z.boolean().catch(false),
+  // Las prendas de antes de la lavandería no traen el campo: están limpias.
+  laundrySince: z.string().regex(DATE_KEY_PATTERN).nullable().catch(null),
   wornDates: z
     .array(z.unknown())
     .catch([])

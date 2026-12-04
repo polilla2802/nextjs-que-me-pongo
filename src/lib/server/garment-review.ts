@@ -39,7 +39,8 @@ function slotTaken(items: OutfitItems, category: GarmentCategory): boolean {
 
 /**
  * Arma un outfit recomendado: la prenda analizada más las que propuso Claude, cada una en su lugar sin
- * desplazar a otra. Se descarta si no queda completo o si rompe una regla dura (para la formalidad de la prenda).
+ * desplazar a otra y sin las que están en la lavandería. Se descarta si no queda completo o si rompe una regla dura
+ * (para la formalidad de la prenda).
  */
 export function buildCombo(
   target: CatalogEntry,
@@ -49,12 +50,16 @@ export function buildCombo(
     byId: ReadonlyMap<string, CatalogEntry>;
     profile: GarmentReviewRequest["profile"];
     today: string;
+    /** Ids de las prendas en la lavandería. */
+    unavailable?: ReadonlySet<string>;
   },
 ): { items: OutfitItems; rulesGrade: number } | null {
   let items = placeInOutfit(EMPTY_OUTFIT, { id: target.item.id, category: target.category });
   for (const alias of aliases) {
     const entry = ctx.byAlias.get(alias.trim().toLowerCase());
-    if (!entry || outfitContains(items, entry.item.id) || slotTaken(items, entry.category)) continue;
+    if (!entry || ctx.unavailable?.has(entry.item.id) || outfitContains(items, entry.item.id) || slotTaken(items, entry.category)) {
+      continue;
+    }
     items = placeInOutfit(items, { id: entry.item.id, category: entry.category });
   }
   if (!hasOutfitBase(items) || outfitGarmentIds(items).length < 2) return null;
@@ -80,6 +85,7 @@ export function normalizeGarmentReview(
     byId: ReadonlyMap<string, CatalogEntry>;
     request: Pick<GarmentReviewRequest, "profile" | "today">;
     usage: Pick<ClaudeUsage, "model" | "estimatedUSD">;
+    unavailable?: ReadonlySet<string>;
   },
 ): GarmentReviewData {
   const rulesGrade = Math.round(ctx.check.score * 100) / 10;
@@ -128,6 +134,8 @@ export async function reviewGarment(input: GarmentReviewRequest): Promise<Garmen
   if (!target) throw new ApiError(400, "BAD_REQUEST", "La prenda no está en tu clóset.");
   const byId = new Map(entries.map((entry) => [entry.item.id, entry]));
   const byAlias = new Map(entries.map((entry) => [entry.alias, entry]));
+  // Las de la lavandería cuentan para la calificación, pero no van en los outfits (la analizada sí, aunque esté ahí).
+  const unavailable = new Set((input.unavailableIds ?? []).filter((id) => id !== target.item.id && byId.has(id)));
 
   const check = scoreGarment(target, entries, input.profile);
   const rulesGrade = Math.round(check.score * 100) / 10;
@@ -142,7 +150,14 @@ export async function reviewGarment(input: GarmentReviewRequest): Promise<Garmen
       { type: "text", text: formatProfileAndCatalog(input.profile, entries), cache_control: { type: "ephemeral" } },
       {
         type: "text",
-        text: formatGarmentReviewRequest(target, check, byId, { grade: rulesGrade, range: reviewGradeRange(rulesGrade, true) }, input.today),
+        text: formatGarmentReviewRequest(
+          target,
+          check,
+          byId,
+          { grade: rulesGrade, range: reviewGradeRange(rulesGrade, true) },
+          input.today,
+          unavailable,
+        ),
       },
     ],
   });
@@ -150,5 +165,5 @@ export async function reviewGarment(input: GarmentReviewRequest): Promise<Garmen
     `[claude] garment-review ${usage.model} in=${usage.inputTokens} out=${usage.outputTokens} cache=${usage.cacheReadTokens}/${usage.cacheWriteTokens} ≈ US$${usage.estimatedUSD?.toFixed(4) ?? "?"}`,
   );
 
-  return { review: normalizeGarmentReview(data, { target, check, byAlias, byId, request: input, usage }) };
+  return { review: normalizeGarmentReview(data, { target, check, byAlias, byId, request: input, usage, unavailable }) };
 }

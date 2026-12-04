@@ -36,6 +36,7 @@ export function makeGarment(overrides: Partial<Garment> & { type?: GarmentType }
     condition: null,
     analysis: null,
     embedding: null,
+    laundrySince: null,
     ...overrides,
   };
 }

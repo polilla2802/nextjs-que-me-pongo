@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   },
   description: "Tu clóset como tienda y una cabina con IA que te dice qué ponerte.",
   applicationName: "¿Qué me pongo?",
+  // Instalada en el iPhone desde "Agregar a inicio": se abre sin la barra de Safari.
+  appleWebApp: { capable: true, title: "Qué me pongo", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

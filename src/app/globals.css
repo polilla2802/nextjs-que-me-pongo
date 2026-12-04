@@ -15,6 +15,9 @@
   --color-accent-soft: #fdebe5;
   --color-success: #1f8a4c;
   --color-danger: #c62828;
+  /* Lavandería: azul de agua. Aguanta texto blanco pequeño (contraste 6:1); el --color-sky no alcanza. */
+  --color-laundry: #2f5fb3;
+  --color-laundry-soft: #e9effa;
 
   --color-neon: #2ee6f0;
   --color-brass: #c9a15b;

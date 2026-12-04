@@ -13,7 +13,8 @@
     "test:ai": "node --env-file=.env.development node_modules/vitest/vitest.mjs run --dir tests/integration",
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-que-me-pongo \"vitest run --dir tests/rules\"",
     "emulators": "firebase emulators:start --only auth,firestore,storage --project demo-que-me-pongo",
-    "fashn:test": "node --env-file=.env.development scripts/fashn-tryon-test.mjs"
+    "fashn:test": "node --env-file=.env.development scripts/fashn-tryon-test.mjs",
+    "icons": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

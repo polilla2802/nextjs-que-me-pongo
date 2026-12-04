@@ -2,7 +2,7 @@ import { deleteField, doc, serverTimestamp, setDoc, updateDoc, type DocumentRefe
 import type { PreparedImage } from "@/lib/client/image";
 import { getDb } from "@/lib/firebase/client";
 import type { Formality } from "@/lib/schemas/enums";
-import type { BodyPhoto, BodyPhotos, ProfileDraft } from "@/lib/schemas/profile";
+import type { BodyPhoto, BodyPhotos, City, ProfileDraft } from "@/lib/schemas/profile";
 import { deletePaths, newFileId, uploadJpeg } from "./storage";
 
 export function profileRef(uid: string): DocumentReference {
@@ -23,6 +23,11 @@ export async function saveProfile(uid: string, patch: ProfileDraft, { isNew = fa
     },
     { merge: true },
   );
+}
+
+/** Guarda la ciudad del clima, o la quita (null). */
+export async function saveCity(uid: string, city: City | null): Promise<void> {
+  await setDoc(profileRef(uid), { city: city ?? deleteField(), updatedAt: serverTimestamp() }, { merge: true });
 }
 
 /**
