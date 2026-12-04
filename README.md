@@ -1,36 +1,142 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ¿Qué me pongo?
 
-## Getting Started
+Tu clóset como tienda y una cabina con IA que te dice qué ponerte. Subes tus prendas, la app las etiqueta,
+las navegas como en una tienda en línea y La Cabina te arma outfits según la ocasión, la formalidad y la
+temporada. Después te los "pone" en una foto tuya.
 
-First, run the development server:
+## Qué hace
+
+- **Clóset como tienda:** cuadrícula de prendas con filtros por color, tipo, talla, formalidad, temporada y
+  estilo, búsqueda y orden. Cada prenda tiene hasta 6 fotos; la IA solo usa la principal.
+- **Alta de prendas con IA:** tomas la foto y Claude (Haiku) llena la ficha: tipo, colores, formalidad,
+  temporada, estampado, ocasiones y estilo. Tú la corriges antes de guardar.
+- **La Cabina:** eliges formalidad, temporada y ocasión, y Claude (Sonnet) propone outfits con tu clóset. Las
+  reglas de moda del código (`src/lib/cabina/outfit-rules.ts`) filtran el clóset antes, descartan los que
+  rompen una regla dura y eligen los 3 mejores.
+- **El estilista:** analiza un outfit o una prenda y le pone calificación, con las reglas de moda como base.
+  De una prenda, también propone outfits con tu clóset.
+- **Probador:** te prueba el outfit en tu foto de cuerpo completo con FASHN, prenda por prenda, y muestra
+  cuánto cuesta antes de generar.
+- **Compartir:** un link público de una prenda o un outfit, con el análisis del estilista si quieres. No
+  muestra precio, talla, estado ni cuántas veces la usaste.
+
+## Cómo está hecha
+
+- **Next.js 16** (App Router con Cache Components), React 19 y Tailwind 4.
+- **Firebase:** Auth con Google, Firestore y Storage. El navegador lee y escribe directo, protegido por
+  `firestore.rules` y `storage.rules`. No hay Admin SDK.
+- **El servidor solo tiene las rutas de IA** (`src/app/api/ai/*`). Cada una verifica el token de Firebase y
+  que el correo esté en `AI_ALLOWED_EMAILS`. Las llaves de Claude y FASHN nunca llegan al navegador.
+- **La página pública de un link** (`/compartir/[id]`) la dibuja el servidor, leyendo Firestore con su API
+  REST.
+
+## Preparar el proyecto
+
+1. Instala Node 20 o más reciente y corre `npm install`.
+2. Copia `.env.example` a `.env.development` (para `npm run dev`) y a `.env.production` (para `npm run build`
+   y `npm run start`), y llena los valores. Ninguno de los dos se sube a git.
+3. Firebase usa dos proyectos, definidos en `.firebaserc`: `dev` (nextjs-que-me-pongo-dev) y `prod`
+   (nextjs-que-me-pongo-prod). Cada archivo `.env` apunta al suyo. Los dos necesitan el plan Blaze, el login con
+   Google, una base de Firestore y un bucket de Storage.
+
+| Variable | Dónde se usa | Para qué |
+|---|---|---|
+| `NEXT_PUBLIC_FIREBASE_*` | Navegador | La configuración web del proyecto de Firebase. Son públicas por diseño. |
+| `NEXT_PUBLIC_SITE_URL` | Navegador | La dirección pública para armar los links de Compartir. Vacía, usa la del navegador. |
+| `NEXT_PUBLIC_USE_FIREBASE_EMULATORS` | Navegador | `true` para usar los emuladores (lo pone `npm run dev:emulators`). |
+| `AI_ALLOWED_EMAILS` | Servidor | Correos que pueden usar la IA, separados por coma. |
+| `ANTHROPIC_API_KEY` | Servidor | La llave de Claude. |
+| `CLAUDE_TAG_MODEL`, `CLAUDE_SUGGEST_MODEL`, `CLAUDE_ANALYSIS_MODEL` | Servidor | El modelo para etiquetar, para La Cabina y para el estilista. |
+| `FASHN_API_KEY`, `FASHN_MODEL` | Servidor | La llave y el modelo del probador. |
+| `TRYON_SIGNING_SECRET` | Servidor | Opcional: firma los trabajos del probador. Vacía, usa `FASHN_API_KEY`. |
+
+Las variables del servidor **nunca** llevan el prefijo `NEXT_PUBLIC_`: con él, Next las mandaría al navegador.
+
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | La app en http://localhost:3000, con el proyecto de Firebase de dev. |
+| `npm run build` / `npm run start` | Build de producción y servirlo, con el proyecto de prod. |
+| `npm run lint` / `npm run typecheck` | ESLint y TypeScript. |
+| `npm test` | Pruebas unitarias (Vitest). No gastan nada. |
+| `npm run test:ai` | Pruebas reales contra Claude: **cuestan** unos centavos. |
+| `npm run test:rules` | Pruebas de las reglas de seguridad con los emuladores. Piden Java 21. |
+| `npm run emulators` + `npm run dev:emulators` | La app contra los emuladores locales de Firebase, sin tocar los proyectos reales. |
+| `npm run fashn:test` | Prueba de calidad y costo de FASHN (gasta créditos). |
+| `npm run icons` | Regenera los íconos de la app desde `scripts/generate-icons.mjs`. |
+
+## Reglas de seguridad
+
+Las reglas viven en `firestore.rules` y `storage.rules`, y se publican en los **dos** proyectos. Primero se
+validan con `--dry-run`:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npx firebase deploy --only firestore:rules,storage --project dev --dry-run
+npx firebase deploy --only firestore:rules,storage --project dev
+npx firebase deploy --only firestore:rules,storage --project prod
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Un `firebase deploy` sin `--project` solo publica en dev.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Publicar en Vercel
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+La app se publica en Vercel (plan Hobby, gratis para uso personal). Cada push se publica solo:
 
-## Learn More
+| Rama | En Vercel | Firebase |
+|---|---|---|
+| `mint` | Producción: la dirección que se comparte | prod |
+| `dev` | Vista previa: solo la abres tú, con tu sesión de Vercel | dev |
+| `huellas-de-estilo` | No se publica (`vercel.json`): FashionSigLIP no cabe en una función de Vercel | — |
 
-To learn more about Next.js, take a look at the following resources:
+**La primera vez:**
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. En vercel.com, **Add New → Project** e importa el repo. Vercel reconoce Next.js; el build no se cambia.
+2. Antes de **Deploy**, en **Environment Variables**, agrega las variables de la tabla de arriba. Vercel acepta
+   pegar un `.env` completo en el primer campo.
+   - **Production:** los valores de `.env.production`, y en `NEXT_PUBLIC_SITE_URL` la dirección de producción
+     (por ejemplo, `https://que-me-pongo.vercel.app`).
+   - **Preview:** los valores de `.env.development`, con `NEXT_PUBLIC_SITE_URL` vacía.
+   - Nunca agregues `NEXT_PUBLIC_USE_FIREBASE_EMULATORS` ni `FIREBASE_AUTH_EMULATOR_HOST`.
+3. En la consola de Firebase, en **Authentication → Settings → Authorized domains**, agrega:
+   - en prod, la dirección de producción;
+   - en dev, la de la vista previa de `dev` (`<proyecto>-git-dev-<tu-cuenta>.vercel.app`).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   Sin esto, «Entrar con Google» falla con `auth/unauthorized-domain`.
 
-## Deploy on Vercel
+**Después:**
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Las variables `NEXT_PUBLIC_*` se copian al código al construir: si cambias una, vuelve a publicar
+  (**Deployments → Redeploy**).
+- Las rutas de IA tardan hasta 120 s; en Hobby el límite es de 300 s.
+- Vercel acepta hasta 4.5 MB por petición. Las fotos se comprimen a menos de 1 MB antes de enviarse.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Estructura
+
+```
+src/app/               rutas: (app) es la parte privada; compartir/[id] es pública; api/ai son las rutas de IA
+src/components/        componentes por sección: closet, cabina, outfit, tryon, share, store, profile, ui…
+src/lib/cabina/        reglas de moda y calificaciones (corren en el navegador y en el servidor)
+src/lib/data/          lectura y escritura en Firestore y Storage, y los contextos de React
+src/lib/schemas/       tipos y validación con zod
+src/lib/server/        solo servidor: autenticación, Claude, FASHN, prompts
+tests/unit/            pruebas unitarias
+tests/integration/     pruebas reales contra Claude
+tests/rules/           pruebas de las reglas de seguridad
+scripts/               prueba de FASHN y generador de íconos
+```
+
+## Ramas
+
+- `dev`: donde se trabaja. Vercel la publica como vista previa.
+- `mint`: la rama principal, para los pull requests. Vercel la publica en producción.
+- `huellas-de-estilo`: las huellas de estilo con FashionSigLIP y el servidor de IA para una PC con GPU
+  (`gpu-server/`). Se queda aparte, y fuera de Vercel, hasta que Next deje de cargar modelos.
+
+## Costos aproximados
+
+- **Probador (FASHN):** 1 o 2 créditos por prenda, de $1.47 a $2.94 MXN.
+- **Estilista (Claude Sonnet):** de 15 a 35 centavos por análisis.
+- **La Cabina (Claude Sonnet):** de 26 a 60 centavos por generación.
+- **Etiquetar una prenda (Claude Haiku):** menos de 2 centavos.
+- **Firebase:** el nivel gratuito alcanza para uso personal.
