@@ -13,6 +13,13 @@ temporada. Después te los "pone" en una foto tuya.
 - **La Cabina:** eliges formalidad, temporada y ocasión, y Claude (Sonnet) propone outfits con tu clóset. Las
   reglas de moda del código (`src/lib/cabina/outfit-rules.ts`) filtran el clóset antes, descartan los que
   rompen una regla dura y eligen los 3 mejores.
+- **Clima:** con la ciudad de tu perfil, o con «Usar mi ubicación» (redondeada a ~1 km, solo esa vez y sin
+  guardarla), La Cabina consulta el pronóstico de hoy o mañana en [Open-Meteo](https://open-meteo.com/): elige
+  la temporada, avisa si va a llover o a hacer frío y le pasa el clima a Claude. A Claude solo le llegan los
+  números del clima, nunca la ciudad ni la ubicación.
+- **Lavandería:** en el detalle de cada prenda, «A la lavandería» y «Ya está limpia»; en el clóset, «Lavé todo».
+  Nada cambia solo. La Cabina no usa lo que está en la lavandería y el estilista no lo propone en sus outfits,
+  pero sí lo cuenta en la calificación de una prenda (sigue siendo tuya).
 - **El estilista:** analiza un outfit o una prenda y le pone calificación, con las reglas de moda como base.
   De una prenda, también propone outfits con tu clóset.
 - **Probador:** te prueba el outfit en tu foto de cuerpo completo con FASHN, prenda por prenda, y muestra
@@ -29,6 +36,8 @@ temporada. Después te los "pone" en una foto tuya.
   que el correo esté en `AI_ALLOWED_EMAILS`. Las llaves de Claude y FASHN nunca llegan al navegador.
 - **La página pública de un link** (`/compartir/[id]`) la dibuja el servidor, leyendo Firestore con su API
   REST.
+- **El clima** lo pide el navegador directo a Open-Meteo (gratis, sin llave). El pronóstico se recuerda media
+  hora.
 
 ## Preparar el proyecto
 
@@ -139,4 +148,5 @@ scripts/               prueba de FASHN y generador de íconos
 - **Estilista (Claude Sonnet):** de 15 a 35 centavos por análisis.
 - **La Cabina (Claude Sonnet):** de 26 a 60 centavos por generación.
 - **Etiquetar una prenda (Claude Haiku):** menos de 2 centavos.
+- **Clima (Open-Meteo):** gratis para uso no comercial; pide citar la fuente, y la tarjeta del clima la cita.
 - **Firebase:** el nivel gratuito alcanza para uso personal.

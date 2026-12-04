@@ -29,7 +29,7 @@ import {
   type SortKey,
 } from "@/lib/closet/filters";
 import { mostWornId } from "@/lib/closet/stats";
-import { setGarmentFavorite } from "@/lib/data/garments";
+import { setGarmentFavorite, washGarments } from "@/lib/data/garments";
 import { useGarments } from "@/lib/data/garments-context";
 import { useCurrentUser } from "@/lib/firebase/auth-context";
 import type { Garment } from "@/lib/schemas/garment";
@@ -37,6 +37,7 @@ import { useOutfitTray } from "@/lib/store/outfit-tray";
 import { pluralize } from "@/lib/format";
 import { FilterPanel } from "./filter-panel";
 import { GarmentCard } from "./garment-card";
+import { LaundryBar } from "./laundry-bar";
 
 const NO_GARMENTS: Garment[] = [];
 
@@ -177,6 +178,13 @@ export function ClosetView() {
                 </select>
               </label>
             </div>
+
+            <LaundryBar
+              garments={garments}
+              showing={filters.estado.includes("lavanderia")}
+              onShow={() => toggle("estado", "lavanderia")}
+              onWash={(ids) => washGarments(user.uid, ids)}
+            />
 
             <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0">
               {QUICK_FILTERS.map((quick) => {

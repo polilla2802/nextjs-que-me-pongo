@@ -28,18 +28,20 @@ import {
   type Style,
 } from "@/lib/schemas/enums";
 import { normalizeSize, PATTERN_LABELS, type Garment } from "@/lib/schemas/garment";
+import { inLaundry } from "./laundry";
 import { isUnused, lastWornDate, timesWorn } from "./stats";
 
 export const SEASON_FILTERS = [...SEASONS, "todo_el_ano"] as const;
 export type SeasonFilter = (typeof SEASON_FILTERS)[number];
 export const SEASON_FILTER_LABELS: Readonly<Record<SeasonFilter, string>> = { ...SEASON_LABELS, todo_el_ano: "Todo el año" };
 
-export const STATUS_FILTERS = ["favoritas", "nunca_usadas", "sin_usar", "archivadas"] as const;
+export const STATUS_FILTERS = ["favoritas", "nunca_usadas", "sin_usar", "lavanderia", "archivadas"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 export const STATUS_FILTER_LABELS: Readonly<Record<StatusFilter, string>> = {
   favoritas: "Favoritas",
   nunca_usadas: "Nunca usadas",
   sin_usar: "Sin usar en 30 días",
+  lavanderia: "En la lavandería",
   archivadas: "Archivadas",
 };
 
@@ -262,6 +264,7 @@ export function garmentStatuses(garment: Garment, today: string): StatusFilter[]
   if (garment.favorite) statuses.push("favoritas");
   if (timesWorn(garment) === 0) statuses.push("nunca_usadas");
   if (isUnused(garment, today)) statuses.push("sin_usar");
+  if (inLaundry(garment)) statuses.push("lavanderia");
   if (garment.archived) statuses.push("archivadas");
   return statuses;
 }

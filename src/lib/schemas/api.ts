@@ -83,6 +83,28 @@ export type AiCatalogItem = z.infer<typeof aiCatalogItemSchema>;
 
 export const MAX_CATALOG_SIZE = 400;
 
+/**
+ * El clima del día para el que se viste. Lo consulta el navegador en Open-Meteo; al servidor (y a Claude) solo
+ * llegan los números, nunca la ciudad ni la ubicación.
+ */
+export const aiWeatherSchema = z.object({
+  /** Día del pronóstico (AAAA-MM-DD, en la hora del lugar). */
+  date: z.string().regex(DATE_KEY_PATTERN),
+  /** Código del clima de la Organización Meteorológica Mundial (WMO): 0 despejado, 61 lluvia ligera… */
+  code: z.number().int().min(0).max(99),
+  tempMinC: z.number().min(-60).max(60),
+  tempMaxC: z.number().min(-60).max(60),
+  /** Sensación térmica (con viento y humedad). */
+  feelsMinC: z.number().min(-80).max(80),
+  feelsMaxC: z.number().min(-80).max(80),
+  /** Probabilidad máxima de lluvia del día (%); null si el pronóstico no la trae. */
+  rainChance: z.number().min(0).max(100).nullable(),
+  rainMm: z.number().min(0).max(2000),
+  windKmh: z.number().min(0).max(400),
+  uvIndex: z.number().min(0).max(25).nullable(),
+});
+export type AiWeather = z.infer<typeof aiWeatherSchema>;
+
 export const outfitsRequestSchema = z.object({
   formality: z.enum(FORMALITIES, { error: "Elige la formalidad" }),
   season: z.enum(SEASONS).nullable(),
@@ -96,6 +118,8 @@ export const outfitsRequestSchema = z.object({
   avoidIds: z.array(z.string().max(64)).max(200),
   /** Outfits que ya vio (ids de prendas), para no repetirlos al volver a generar. */
   previous: z.array(z.array(z.string().max(64)).max(12)).max(12),
+  /** El clima de su ciudad o de su ubicación, si lo eligió. */
+  weather: aiWeatherSchema.nullable().optional(),
   profile: aiProfileSchema,
   catalog: z
     .array(aiCatalogItemSchema)
@@ -157,6 +181,11 @@ export const garmentReviewRequestSchema = z.object({
     .array(aiCatalogItemSchema)
     .min(1, "Tu clóset está vacío")
     .max(MAX_CATALOG_SIZE, `El análisis trabaja con hasta ${MAX_CATALOG_SIZE} prendas`),
+  /**
+   * Prendas del catálogo que están en la lavandería: cuentan para la calificación (siguen siendo suyas), pero no
+   * van en los outfits que proponga el estilista.
+   */
+  unavailableIds: z.array(z.string().min(1).max(64)).max(MAX_CATALOG_SIZE).optional(),
 });
 export type GarmentReviewRequest = z.infer<typeof garmentReviewRequestSchema>;
 export type GarmentReviewResponse = { review: GarmentReviewData };

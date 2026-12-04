@@ -9,6 +9,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  writeBatch,
   type CollectionReference,
   type DocumentReference,
 } from "firebase/firestore";
@@ -81,6 +82,7 @@ export async function createGarment(
       ai: input.aiModel ? { model: input.aiModel, analyzedAt: serverTimestamp() } : null,
       favorite: false,
       archived: false,
+      laundrySince: null,
       wornDates: [],
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -143,6 +145,25 @@ export async function setGarmentFavorite(uid: string, id: string, favorite: bool
 
 export async function setGarmentArchived(uid: string, id: string, archived: boolean): Promise<void> {
   await updateDoc(garmentRef(uid, id), { archived, updatedAt: serverTimestamp() });
+}
+
+/** «A la lavandería» (con la fecha de hoy) o «Ya está limpia» (null). */
+export async function setGarmentLaundry(uid: string, id: string, since: string | null): Promise<void> {
+  await updateDoc(garmentRef(uid, id), { laundrySince: since, updatedAt: serverTimestamp() });
+}
+
+/** Firestore acepta hasta 500 escrituras por lote. */
+const BATCH_SIZE = 400;
+
+/** «Lavé todo»: las prendas que estaban en la lavandería quedan limpias. */
+export async function washGarments(uid: string, ids: ReadonlyArray<string>): Promise<void> {
+  for (let start = 0; start < ids.length; start += BATCH_SIZE) {
+    const batch = writeBatch(getDb());
+    for (const id of ids.slice(start, start + BATCH_SIZE)) {
+      batch.update(garmentRef(uid, id), { laundrySince: null, updatedAt: serverTimestamp() });
+    }
+    await batch.commit();
+  }
 }
 
 /** Marca (o desmarca) que se usó un día. Marcar dos veces el mismo día no suma doble. */

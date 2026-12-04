@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, Heart, Plus } from "lucide-react";
+import { Check, Heart, Plus, WashingMachine } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, type UIEvent } from "react";
 import { cn } from "@/components/ui/cn";
 import { GradeBadge } from "@/components/ui/grade-badge";
 import { currentGarmentReview } from "@/lib/cabina/analysis";
+import { inLaundry } from "@/lib/closet/laundry";
 import { costPerUse, describeTimesWorn, isNewGarment, isUnused } from "@/lib/closet/stats";
 import { formatMXN } from "@/lib/format";
 import type { Garment } from "@/lib/schemas/garment";
@@ -88,6 +89,11 @@ export function GarmentCard({ garment, today, isTopWorn, inTray, onToggleTray, o
           )}
           {garment.archived && (
             <span className="bg-paper px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">Archivada</span>
+          )}
+          {inLaundry(garment) && (
+            <span className="flex items-center gap-1 bg-laundry px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-paper">
+              <WashingMachine aria-hidden className="size-3" /> En la lavandería
+            </span>
           )}
         </div>
 

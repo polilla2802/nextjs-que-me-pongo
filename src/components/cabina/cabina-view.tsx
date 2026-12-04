@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Shirt, TriangleAlert } from "lucide-react";
+import { Plus, Shirt, TriangleAlert, WashingMachine } from "lucide-react";
 import Link from "next/link";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buttonClasses } from "@/components/ui/button";
@@ -8,9 +8,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { countCombinations, toAiCatalog, toAiProfile } from "@/lib/cabina/catalog";
 import { describeAiError, requestOutfits } from "@/lib/client/ai-fetch";
 import { useToday } from "@/lib/client/use-today";
+import { useCabinaWeather } from "@/lib/client/use-weather";
+import { laundryGarments } from "@/lib/closet/laundry";
 import { describeSaveError } from "@/lib/data/garments";
 import { useGarments } from "@/lib/data/garments-context";
 import { saveOutfit, saveOutfitReview, setOutfitWorn } from "@/lib/data/outfits";
+import { saveCity } from "@/lib/data/profile";
 import { useProfile } from "@/lib/data/profile-context";
 import { useCurrentUser } from "@/lib/firebase/auth-context";
 import { pluralize } from "@/lib/format";
@@ -21,9 +24,11 @@ import { MAX_ACCESSORIES, outfitGarmentIds, outfitSignature, type OutfitReview, 
 import { bodyPhotoFor, getBodyPhotos } from "@/lib/schemas/profile";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
 import { useTryOn } from "@/lib/store/try-on";
+import { suggestSeason } from "@/lib/weather";
 import { ControlPanel } from "./control-panel";
 import { CrtScreen, type CrtPhase } from "./crt-screen";
 import { OutfitResults, type CabinaRequest } from "./outfit-results";
+import { WeatherCard } from "./weather-card";
 
 const NO_GARMENTS: Garment[] = [];
 /** Outfits ya vistos que se mandan para no repetirlos al pedir otra opción. */
@@ -41,7 +46,8 @@ export function CabinaView() {
   const today = useToday();
 
   const [formality, setFormality] = useState<Formality | null>(null);
-  const [season, setSeason] = useState<Season | null>(null);
+  // null: la persona no ha tocado la temporada, así que la elige el clima (si lo hay).
+  const [seasonChoice, setSeasonChoice] = useState<{ value: Season | null } | null>(null);
   const [occasion, setOccasion] = useState<Occasion | null>(null);
   const [notes, setNotes] = useState("");
   const [phase, setPhase] = useState<CrtPhase>("idle");
@@ -63,21 +69,30 @@ export function CabinaView() {
 
   const garments = garmentsState.status === "ready" ? garmentsState.garments : NO_GARMENTS;
   const byId = useMemo(() => new Map(garments.map((garment) => [garment.id, garment])), [garments]);
+  // Sin lo que está en la lavandería: la cabina viste con la ropa que se puede poner hoy.
   const combinations = useMemo(() => countCombinations(garments), [garments]);
+  const laundry = useMemo(() => laundryGarments(garments), [garments]);
+  const blockedByLaundry = combinations === 0 && laundry.length > 0 && countCombinations(garments, { includeLaundry: true }) > 0;
   const profile = profileState.status === "ready" ? profileState.profile : {};
+  const city = profileState.status === "ready" ? (profileState.profile.city ?? null) : null;
+  const weather = useCabinaWeather(city);
+  const suggestedSeason = weather.day ? suggestSeason(weather.day) : null;
+  const season = seasonChoice ? seasonChoice.value : suggestedSeason;
   const ready = garmentsState.status === "ready";
   const loading = phase === "loading";
 
   const status = useMemo(() => {
     if (garmentsState.status !== "ready") return "Cargando tu clóset…";
-    if (combinations === 0) return "Faltan prendas: necesito ropa de arriba y de abajo.";
+    if (combinations === 0) {
+      return blockedByLaundry ? "Lo que falta está en la lavandería." : "Faltan prendas: necesito ropa de arriba y de abajo.";
+    }
     if (loading) return "Escaneando… combinando tus prendas";
     if (phase === "error" && error) return `Error: ${error}`;
     if (phase === "done" && result) return `${pluralize(result.response.outfits.length, "outfit listo", "outfits listos")}. Elige una opción.`;
     if (!formality) return "Listo. Elige la formalidad y presiona ¡Vísteme!";
     const parts = [FORMALITY_LABELS[formality], season && SEASON_LABELS[season], occasion && OCCASION_LABELS[occasion]].filter(Boolean);
     return `${parts.join(" · ")}. Presiona ¡Vísteme!`;
-  }, [garmentsState.status, combinations, loading, phase, error, result, formality, season, occasion]);
+  }, [garmentsState.status, combinations, blockedByLaundry, loading, phase, error, result, formality, season, occasion]);
 
   async function generate(again: boolean) {
     if (!formality || !ready || combinations === 0 || loading) return;
@@ -93,6 +108,8 @@ export function CabinaView() {
         lockedIds: again ? locked.filter((id) => byId.has(id)) : [],
         avoidIds: [],
         previous: again ? previous : [],
+        // Solo los números del clima: la ciudad y la ubicación no salen del navegador.
+        weather: weather.day,
         profile: toAiProfile(profile, new Date()),
         catalog: toAiCatalog(garments),
       });
@@ -209,10 +226,17 @@ export function CabinaView() {
   const hint = !ready
     ? null
     : combinations === 0
-      ? "Sube prendas de arriba y de abajo para que la cabina te vista."
+      ? blockedByLaundry
+        ? "Lo que te falta para un outfit está en la lavandería."
+        : "Sube prendas de arriba y de abajo para que la cabina te vista."
       : !formality
         ? "Primero elige qué tan formal (los botones de latón)."
         : "Cada intento cuesta entre 30 y 60 centavos. Usa las fichas de tus prendas, no las fotos.";
+
+  const seasonNote =
+    !seasonChoice && suggestedSeason
+      ? `Por el clima, la temporada del tablero es ${SEASON_LABELS[suggestedSeason]}. Puedes cambiarla.`
+      : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -221,13 +245,17 @@ export function CabinaView() {
         <p className="mt-1 text-sm text-muted">Elige la ocasión, presiona ¡Vísteme! y la cabina arma tu outfit con tu propia ropa.</p>
       </div>
 
+      {profileState.status === "ready" && (
+        <WeatherCard weather={weather} city={city} onSaveCity={(next) => saveCity(user.uid, next)} seasonNote={seasonNote} />
+      )}
+
       <section aria-label="Tablero de la cabina" className="cabina-room -mx-4 px-4 py-6 sm:mx-0 sm:px-6 lg:py-8">
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
           <ControlPanel
             formality={formality}
             onFormality={setFormality}
             season={season}
-            onSeason={setSeason}
+            onSeason={(value) => setSeasonChoice({ value })}
             occasion={occasion}
             onOccasion={setOccasion}
             notes={notes}
@@ -241,13 +269,39 @@ export function CabinaView() {
         </div>
       </section>
 
+      {ready && combinations > 0 && laundry.length > 0 && (
+        <p className="-mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+          <WashingMachine aria-hidden className="size-4 shrink-0 text-laundry" />
+          {pluralize(laundry.length, "prenda está", "prendas están")} en la lavandería: la cabina no{" "}
+          {laundry.length === 1 ? "la" : "las"} usa.
+          <Link href="/closet?estado=lavanderia" className="font-semibold text-ink underline underline-offset-2">
+            Ver
+          </Link>
+        </p>
+      )}
+
       {garmentsState.status === "error" && (
         <EmptyState icon={TriangleAlert} title="Algo salió mal">
           {garmentsState.message}
         </EmptyState>
       )}
 
-      {ready && combinations === 0 && (
+      {ready && blockedByLaundry && (
+        <EmptyState
+          icon={WashingMachine}
+          title="Tu ropa está en la lavandería"
+          action={
+            <Link href="/closet?estado=lavanderia" className={buttonClasses({ variant: "secondary", className: "mt-2" })}>
+              Ver la lavandería
+            </Link>
+          }
+        >
+          Para armar un outfit hace falta algo de arriba y algo de abajo (o un vestido u overol), y lo que tienes está en la
+          lavandería. Cuando esté limpio, márcalo como «Ya está limpia» en la prenda o usa «Lavé todo» en el clóset.
+        </EmptyState>
+      )}
+
+      {ready && combinations === 0 && !blockedByLaundry && (
         <EmptyState
           icon={Shirt}
           title="La cabina necesita tu ropa"

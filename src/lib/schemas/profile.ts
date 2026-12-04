@@ -88,6 +88,29 @@ export const bodyPhotosSchema = z.object({
 });
 export type BodyPhotos = Partial<Record<Formality, BodyPhoto>>;
 
+/**
+ * Ciudad para el clima de La Cabina, buscada en Open-Meteo. La ubicación del celular («Usar mi ubicación») nunca
+ * se guarda: se usa solo esa vez.
+ */
+export const citySchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  /** Estado o provincia. */
+  region: z.string().max(80).nullable(),
+  country: z.string().max(60).nullable(),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+export type City = z.infer<typeof citySchema>;
+
+/** "Guadalajara, Jalisco" (sin el país si es México, que es lo normal en la app). */
+export function cityLabel(city: Pick<City, "name" | "region" | "country">): string {
+  const short = city.region?.replace(/^(Estado de|Estado|Comunidad Autónoma de|Provincia de)\s+/i, "");
+  // «Estado de México» se queda completo: «Toluca, México» parecería el país.
+  const region = short === "México" ? city.region : short;
+  const country = city.country && city.country !== "México" ? city.country : null;
+  return [city.name, region && region !== city.name ? region : null, country].filter(Boolean).join(", ");
+}
+
 export const profileSchema = basicsSchema
   .extend(bodySchema.shape)
   .extend(coloringSchema.shape)
@@ -97,6 +120,7 @@ export const profileSchema = basicsSchema
     bodyPhotos: bodyPhotosSchema.optional(),
     /** Formato anterior (una sola foto): se lee como la foto Casual. */
     bodyPhoto: bodyPhotoSchema.optional(),
+    city: citySchema.optional(),
     onboardingCompleted: z.boolean(),
   });
 

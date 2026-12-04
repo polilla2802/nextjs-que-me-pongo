@@ -1,5 +1,6 @@
 import "server-only";
-import type { AiCatalogItem, AiProfile, OutfitsRequest } from "@/lib/schemas/api";
+import { addDays } from "@/lib/dates";
+import type { AiCatalogItem, AiProfile, AiWeather, OutfitsRequest } from "@/lib/schemas/api";
 import {
   BODY_SHAPE_INFO,
   BUILD_LABELS,
@@ -17,6 +18,7 @@ import {
   type GarmentCategory,
 } from "@/lib/schemas/enums";
 import { GARMENT_FIT_LABELS, PATTERN_LABELS, PRINT_PLACEMENT_LABELS } from "@/lib/schemas/garment";
+import { describeWeatherCode, rainChanceOf } from "@/lib/weather";
 
 /** Sonnet propone más de los que se muestran; las reglas de `lib/cabina/outfit-rules.ts` eligen los 3 mejores. */
 export const CANDIDATE_OUTFITS = 5;
@@ -48,6 +50,8 @@ Color y estampado (se revisan en código; un outfit que los rompa se descarta):
 - Máximo una prenda con estampado protagonista (rayas, cuadros, floral, gráfico); el resto lisas o texturizadas.
 
 Temporada: en invierno, capas y telas abrigadoras; en verano, prendas ligeras y nada de abrigos. Las prendas sin temporada sirven todo el año.
+
+Clima: si la petición trae el clima, viste para ese día. Con lluvia probable, calzado cerrado y una chamarra o capa que aguante el agua (nada de gamuza ni sandalias). Con frío, o con mucha diferencia entre la mañana y la tarde, capas que se puedan quitar. Con calor, telas ligeras y frescas. Con sol fuerte, una gorra o lentes si van con el look. Si el clima influyó en el outfit, dilo en la explicación.
 
 Ocasión: cita (cuidado pero relajado), trabajo (pulcro), cena, fiesta (con un detalle llamativo), viaje (cómodo y práctico), deporte (deportivo) o día a día.
 
@@ -143,9 +147,23 @@ export function formatProfileAndCatalog(profile: AiProfile, entries: ReadonlyArr
   ].join("\n");
 }
 
+/** El clima en una línea: solo números y el estado del cielo (la ciudad nunca sale del navegador). */
+export function formatWeather(weather: AiWeather, today: string): string {
+  const when = weather.date === today ? "hoy" : weather.date === addDays(today, 1) ? "mañana" : `el ${weather.date}`;
+  const rain = rainChanceOf(weather);
+  const parts = [
+    describeWeatherCode(weather.code).label.toLowerCase(),
+    `de ${Math.round(weather.tempMinC)} a ${Math.round(weather.tempMaxC)} °C (sensación térmica de ${Math.round(weather.feelsMinC)} a ${Math.round(weather.feelsMaxC)} °C)`,
+    `${rain}% de probabilidad de lluvia${weather.rainMm > 0 ? ` (${weather.rainMm} mm)` : ""}`,
+    `viento hasta ${Math.round(weather.windKmh)} km/h`,
+    weather.uvIndex != null ? `índice UV ${Math.round(weather.uvIndex)}` : null,
+  ].filter(Boolean);
+  return `- Clima para ${when} (${weather.date}): ${parts.join("; ")}`;
+}
+
 /** La petición de esta vez: va después del punto de caché porque cambia en cada generación. */
 export function formatRequest(
-  request: Pick<OutfitsRequest, "formality" | "season" | "occasion" | "notes" | "today">,
+  request: Pick<OutfitsRequest, "formality" | "season" | "occasion" | "notes" | "today"> & { weather?: AiWeather | null },
   extras: { locked: CatalogEntry[]; avoid: CatalogEntry[]; previous: string[][] },
 ): string {
   const lines = [
@@ -156,6 +174,7 @@ export function formatRequest(
     `- Notas: ${request.notes.trim() ? request.notes.trim().replace(/\s+/g, " ") : "ninguna"}`,
     `- Hoy es ${request.today}`,
   ];
+  if (request.weather) lines.push(formatWeather(request.weather, request.today));
   if (extras.locked.length) {
     lines.push(`- Con candado (van en todos los outfits): ${extras.locked.map((entry) => `${entry.alias} (${clip(entry.item.name, 40)})`).join(", ")}`);
   }

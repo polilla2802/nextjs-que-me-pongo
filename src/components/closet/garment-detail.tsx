@@ -1,6 +1,20 @@
 "use client";
 
-import { Archive, ArchiveRestore, CalendarCheck, Check, Heart, Pencil, Plus, SearchX, Share2, Trash2, TriangleAlert } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  CalendarCheck,
+  Check,
+  Heart,
+  Pencil,
+  Plus,
+  SearchX,
+  Share2,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+  WashingMachine,
+} from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useLayoutEffect, useState, type ReactNode } from "react";
@@ -23,6 +37,7 @@ import {
   saveGarmentReview,
   setGarmentArchived,
   setGarmentFavorite,
+  setGarmentLaundry,
   setGarmentWorn,
   updateGarmentFields,
   type NewPhoto,
@@ -395,6 +410,12 @@ function GarmentDetailView({ garment, byId, onDeleting }: DetailProps) {
                 <strong className="text-base">{uses}</strong> {uses === 1 ? "vez usada" : "veces usada"}
               </span>
               <span className="text-muted">Última vez: {lastWorn && today ? describeDaysAgo(lastWorn, today) : "nunca"}</span>
+              {garment.laundrySince && (
+                <span className="inline-flex items-center gap-1.5 self-center font-semibold text-laundry">
+                  <WashingMachine aria-hidden className="size-4" />
+                  En la lavandería{today ? ` desde ${describeDaysAgo(garment.laundrySince, today)}` : ""}
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-3">
@@ -406,6 +427,15 @@ function GarmentDetailView({ garment, byId, onDeleting }: DetailProps) {
               >
                 {wornToday ? <Check className="size-4" /> : <CalendarCheck className="size-4" />}
                 {wornToday ? "Usada hoy" : "La usé hoy"}
+              </Button>
+              {/* A mano: nada la manda ni la saca sola de la lavandería. */}
+              <Button
+                variant="secondary"
+                disabled={busy || today === ""}
+                onClick={() => void run(() => setGarmentLaundry(user.uid, garment.id, garment.laundrySince ? null : today))}
+              >
+                {garment.laundrySince ? <Sparkles className="size-4" /> : <WashingMachine className="size-4" />}
+                {garment.laundrySince ? "Ya está limpia" : "A la lavandería"}
               </Button>
               <Button variant="secondary" aria-pressed={inTray} onClick={() => tray.toggle(garment)}>
                 {inTray ? <Check className="size-4" /> : <Plus className="size-4" />}
