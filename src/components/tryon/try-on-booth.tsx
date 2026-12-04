@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { AiRequestError, checkTryOnStep, describeAiError, startTryOnStep } from "@/lib/client/ai-fetch";
+import { ImagePrepError, isBlankTryOnImage } from "@/lib/client/image";
 import { describeSaveError } from "@/lib/data/garments";
 import { useGarments } from "@/lib/data/garments-context";
 import { useProfile } from "@/lib/data/profile-context";
@@ -106,7 +107,8 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
   const [steps, setSteps] = useState<StepState[]>([]);
   const [image, setImage] = useState<string | null>(null);
   const [credits, setCredits] = useState(0);
-  const [error, setError] = useState<{ message: string; index: number; resumable: Pending | null } | null>(null);
+  /** `charged`: FASHN sí cobró el intento (terminó, pero la foto llegó en blanco). */
+  const [error, setError] = useState<{ message: string; index: number; resumable: Pending | null; charged?: boolean } | null>(null);
   const [saveState, setSaveState] = useState<{ kind: "saving" | "saved" | "error"; text?: string; id?: string } | null>(null);
   /** Reloj para mostrar cuántos segundos lleva la prenda en curso. */
   const [now, setNow] = useState(0);
@@ -163,7 +165,7 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
       });
       setSaveState({ kind: "saved", id });
     } catch (failure) {
-      setSaveState({ kind: "error", text: describeSaveError(failure) });
+      setSaveState({ kind: "error", text: failure instanceof ImagePrepError ? failure.message : describeSaveError(failure) });
     }
   }
 
@@ -221,10 +223,10 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
     setPhase("running");
     setError(null);
     let current = from === 0 ? null : image;
-    let total = from === 0 ? 0 : credits;
+    // Lo cobrado en esta cabina, aunque se reintente desde la primera prenda (un intento en blanco sí se cobra).
+    let total = credits;
     if (from === 0) {
       setImage(null);
-      setCredits(0);
       setSteps(sequence.map((): StepState => ({ kind: "pending" })));
     }
     for (let index = from; index < sequence.length; index += 1) {
@@ -260,8 +262,23 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
         setPhase("error");
         return;
       }
-      current = outcome.image;
       total += outcome.creditsUsed;
+      // Si FASHN la devolvió en blanco, no se viste encima de ella ni se guarda: se queda la foto de la prenda anterior.
+      const blank = await isBlankTryOnImage(outcome.image);
+      if (!alive.current) return;
+      if (blank) {
+        const message =
+          index > 0
+            ? "FASHN devolvió esta prenda en blanco. Puedes intentarla de nuevo o guardar lo que salió hasta la prenda anterior."
+            : "FASHN devolvió la foto en blanco. Puedes intentarlo de nuevo.";
+        console.warn(`[probador] FASHN devolvió en blanco la prenda ${index + 1} (${pending.predictionId})`);
+        setCredits(total);
+        updateStep(index, { kind: "failed", message });
+        setError({ message, index, resumable: null, charged: true });
+        setPhase("error");
+        return;
+      }
+      current = outcome.image;
       setImage(current);
       setCredits(total);
       updateStep(index, { kind: "done", creditsUsed: outcome.creditsUsed, seconds: outcome.seconds });
@@ -486,6 +503,11 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
               </div>
               {error.resumable ? (
                 <p className="text-xs text-muted">FASHN no se puede cancelar: si cierras, termina esta prenda y la cobra.</p>
+              ) : error.charged ? (
+                <p className="text-xs text-muted">
+                  FASHN sí cobró este intento ({pluralize(credits, "crédito", "créditos")} en total hasta ahora). Volver a intentarlo
+                  cuesta lo mismo que la primera vez.
+                </p>
               ) : (
                 <p className="text-xs text-muted">Los intentos que fallan en FASHN no se cobran.</p>
               )}
