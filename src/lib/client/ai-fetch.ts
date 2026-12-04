@@ -10,6 +10,7 @@ import type {
   OutfitsRequest,
   OutfitsResponse,
 } from "@/lib/schemas/api";
+import type { ShoppingRequest, ShoppingResponse } from "@/lib/schemas/shopping";
 import type { TryOnStartResponse, TryOnStatusRequest, TryOnStatusResponse, TryOnStepRequest } from "@/lib/schemas/tryon";
 import type { PreparedImage } from "./image";
 
@@ -103,6 +104,11 @@ export function requestOutfitReview(body: OutfitReviewRequest, signal?: AbortSig
 /** El estilista analiza una prenda: calificación con las reglas, por qué le favorece y outfits con su clóset. */
 export function requestGarmentReview(body: GarmentReviewRequest, signal?: AbortSignal): Promise<GarmentReviewResponse> {
   return postAi<GarmentReviewResponse>("/api/ai/garment-review", body, { signal });
+}
+
+/** Qué comprar en SHEIN: prendas con talla, precio estimado y búsqueda (Claude Sonnet con las fichas del clóset). */
+export function requestShopping(body: ShoppingRequest, signal?: AbortSignal): Promise<ShoppingResponse> {
+  return postAi<ShoppingResponse>("/api/ai/shopping", body, { signal });
 }
 
 export function describeAiError(error: unknown): string {

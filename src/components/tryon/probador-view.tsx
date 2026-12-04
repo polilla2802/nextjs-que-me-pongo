@@ -74,7 +74,9 @@ export function ProbadorView() {
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="font-display text-2xl font-extrabold uppercase tracking-wide md:text-3xl">Probador</h1>
-        <p className="mt-1 text-sm text-muted">Así te quedan tus outfits, generados con IA a partir de tus fotos.</p>
+        <p className="mt-1 text-sm text-muted">
+          Así te quedan tus outfits y lo que encontraste en SHEIN, generados con IA a partir de tus fotos.
+        </p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -155,6 +157,11 @@ export function ProbadorView() {
                     {record.outfitId && (
                       <Link href={`/outfits/${record.outfitId}`} className="text-xs font-semibold underline">
                         Ver el outfit
+                      </Link>
+                    )}
+                    {record.product && (
+                      <Link href={`/shein?lista=${encodeURIComponent(record.product.listId)}`} className="text-xs font-semibold underline">
+                        Ver en tu lista de SHEIN
                       </Link>
                     )}
                   </div>

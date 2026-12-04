@@ -24,6 +24,10 @@ temporada. Después te los "pone" en una foto tuya.
   De una prenda, también propone outfits con tu clóset.
 - **Probador:** te prueba el outfit en tu foto de cuerpo completo con FASHN, prenda por prenda, y muestra
   cuánto cuesta antes de generar.
+- **Compras en SHEIN:** dices qué buscas (o eliges un atajo) y Claude (Sonnet) revisa tu clóset y arma una
+  lista de lo que te falta, con tu talla, un precio estimado en MXN y con qué de tu clóset combina. Cada prenda
+  lleva un link al buscador de shein.com.mx (la app no consulta SHEIN). Si lo encuentras, subes la foto del
+  producto y te lo pruebas con FASHN. Lo que le falta a tu clóset en La Cabina también lleva su link.
 - **Compartir:** un link público de una prenda o un outfit, con el análisis del estilista si quieres. No
   muestra precio, talla, estado ni cuántas veces la usaste.
 
@@ -55,7 +59,7 @@ temporada. Después te los "pone" en una foto tuya.
 | `NEXT_PUBLIC_USE_FIREBASE_EMULATORS` | Navegador | `true` para usar los emuladores (lo pone `npm run dev:emulators`). |
 | `AI_ALLOWED_EMAILS` | Servidor | Correos que pueden usar la IA, separados por coma. |
 | `ANTHROPIC_API_KEY` | Servidor | La llave de Claude. |
-| `CLAUDE_TAG_MODEL`, `CLAUDE_SUGGEST_MODEL`, `CLAUDE_ANALYSIS_MODEL` | Servidor | El modelo para etiquetar, para La Cabina y para el estilista. |
+| `CLAUDE_TAG_MODEL`, `CLAUDE_SUGGEST_MODEL`, `CLAUDE_ANALYSIS_MODEL` | Servidor | El modelo para etiquetar, para La Cabina y las listas de SHEIN, y para el estilista. |
 | `FASHN_API_KEY`, `FASHN_MODEL` | Servidor | La llave y el modelo del probador. |
 | `TRYON_SIGNING_SECRET` | Servidor | Opcional: firma los trabajos del probador. Vacía, usa `FASHN_API_KEY`. |
 
@@ -69,7 +73,7 @@ Las variables del servidor **nunca** llevan el prefijo `NEXT_PUBLIC_`: con él, 
 | `npm run build` / `npm run start` | Build de producción y servirlo, con el proyecto de prod. |
 | `npm run lint` / `npm run typecheck` | ESLint y TypeScript. |
 | `npm test` | Pruebas unitarias (Vitest). No gastan nada. |
-| `npm run test:ai` | Pruebas reales contra Claude: **cuestan** unos centavos. |
+| `npm run test:ai` | Pruebas reales contra Claude: **cuestan** unos centavos. Cada una se prende con su variable, por ejemplo `TEST_SHOPPING=1 npm run test:ai`. |
 | `npm run test:rules` | Pruebas de las reglas de seguridad con los emuladores. Piden Java 21. |
 | `npm run emulators` + `npm run dev:emulators` | La app contra los emuladores locales de Firebase, sin tocar los proyectos reales. |
 | `npm run fashn:test` | Prueba de calidad y costo de FASHN (gasta créditos). |
@@ -147,6 +151,8 @@ scripts/               prueba de FASHN y generador de íconos
 - **Probador (FASHN):** 1 o 2 créditos por prenda, de $1.47 a $2.94 MXN.
 - **Estilista (Claude Sonnet):** de 15 a 35 centavos por análisis.
 - **La Cabina (Claude Sonnet):** de 26 a 60 centavos por generación.
+- **Lista de SHEIN (Claude Sonnet):** unos 46 centavos la primera (medido con un clóset de 7 prendas); las
+  siguientes, menos, porque reusan la caché del perfil y el clóset.
 - **Etiquetar una prenda (Claude Haiku):** menos de 2 centavos.
 - **Clima (Open-Meteo):** gratis para uso no comercial; pide citar la fuente, y la tarjeta del clima la cita.
 - **Firebase:** el nivel gratuito alcanza para uso personal.

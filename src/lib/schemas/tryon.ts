@@ -95,15 +95,20 @@ export type TryOnStatusResponse =
 
 // ── Try-ons guardados (/probador) ───────────────────────────────────────────
 
-export const TRY_ON_SOURCES = ["cabina", "outfit", "charola"] as const;
+export const TRY_ON_SOURCES = ["cabina", "outfit", "charola", "shein"] as const;
 export type TryOnSource = (typeof TRY_ON_SOURCES)[number];
 
 export type TryOnImage = { path: string; url: string; thumbPath: string; thumbUrl: string; width: number; height: number };
 
+/** El producto de una lista de SHEIN que se probó (con la foto que subió la persona). */
+export type TryOnProductRef = { listId: string; suggestionId: string; name: string };
+
 export type TryOnRecord = {
   id: string;
-  /** Outfit guardado al que pertenece la imagen (se ve en /outfits). */
+  /** Outfit guardado al que pertenece la imagen (se ve en /outfits); null si es un producto de SHEIN. */
   outfitId: string | null;
+  /** El producto de SHEIN que se probó; null si es un outfit. */
+  product: TryOnProductRef | null;
   title: string;
   image: TryOnImage;
   items: OutfitItems;
@@ -122,6 +127,10 @@ export type TryOnRecord = {
 
 const storedTryOnSchema = z.object({
   outfitId: z.string().min(1).nullable().catch(null),
+  product: z
+    .object({ listId: z.string().min(1), suggestionId: z.string().min(1), name: z.string().catch("Producto de SHEIN") })
+    .nullable()
+    .catch(null),
   title: z.string().catch("Try-on"),
   image: z.object({
     path: z.string(),

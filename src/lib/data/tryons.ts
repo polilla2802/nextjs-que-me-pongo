@@ -6,18 +6,30 @@ import { prepareTryOnResult } from "@/lib/client/image";
 import { getDb } from "@/lib/firebase/client";
 import type { Formality } from "@/lib/schemas/enums";
 import type { OutfitItems } from "@/lib/schemas/outfit";
-import { creditsToUSD, parseTryOn, type TryOnImage, type TryOnMode, type TryOnRecord, type TryOnSource } from "@/lib/schemas/tryon";
+import {
+  creditsToUSD,
+  parseTryOn,
+  type TryOnImage,
+  type TryOnMode,
+  type TryOnProductRef,
+  type TryOnRecord,
+  type TryOnSource,
+} from "@/lib/schemas/tryon";
 import { deletePaths, uploadJpeg } from "./storage";
 
 function tryOnsCol(uid: string): CollectionReference {
   return collection(getDb(), "users", uid, "tryons");
 }
 
-/** Guarda el resultado del probador en Storage (JPEG + miniatura) y su registro en Firestore. */
+/**
+ * Guarda el resultado del probador en Storage (JPEG + miniatura) y su registro en Firestore.
+ * Va ligado a un outfit guardado o, si es la foto de un producto de SHEIN, a su lista.
+ */
 export async function saveTryOn(
   uid: string,
   input: {
-    outfitId: string;
+    outfitId: string | null;
+    product: TryOnProductRef | null;
     image: string;
     title: string;
     items: OutfitItems;
@@ -39,6 +51,7 @@ export async function saveTryOn(
     const image: TryOnImage = { ...paths, url, thumbUrl, width: prepared.width, height: prepared.height };
     await setDoc(newRef, {
       outfitId: input.outfitId,
+      product: input.product,
       title: input.title,
       image,
       items: input.items,

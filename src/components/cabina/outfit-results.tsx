@@ -1,6 +1,18 @@
 "use client";
 
-import { Bookmark, CalendarCheck, Check, Lightbulb, Lock, LockOpen, RefreshCw, ShoppingBag, Sparkles, X } from "lucide-react";
+import {
+  Bookmark,
+  CalendarCheck,
+  Check,
+  ExternalLink,
+  Lightbulb,
+  Lock,
+  LockOpen,
+  RefreshCw,
+  ShoppingBag,
+  Sparkles,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { GarmentPhoto } from "@/components/closet/garment-photo";
@@ -24,6 +36,8 @@ import {
   type OutfitSlot,
   type SuggestedOutfit,
 } from "@/lib/schemas/outfit";
+import { goalFromMissingPieces } from "@/lib/schemas/shopping";
+import { buildSheinSearchUrl } from "@/lib/shein";
 
 export type CabinaRequest = { formality: Formality; season: Season | null; occasion: Occasion | null };
 
@@ -327,12 +341,30 @@ export function OutfitResults({
           <p className="text-sm font-semibold">A tu clóset le falta para esto:</p>
           <ul className="mt-2 flex flex-wrap gap-2">
             {response.missingPieces.map((piece) => (
-              <li key={piece.description} className="bg-surface px-2.5 py-1 text-xs">
-                {piece.description}
+              <li key={piece.description}>
+                <a
+                  href={buildSheinSearchUrl(piece.description, profile?.clothingLine)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 bg-surface px-2.5 py-1 text-xs hover:bg-line"
+                >
+                  {piece.description}
+                  <ExternalLink aria-hidden className="size-3" />
+                  <span className="sr-only">(buscar en SHEIN, se abre en otra pestaña)</span>
+                </a>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted">Pronto podrás buscarlas en SHEIN desde aquí.</p>
+          <p className="mt-2 text-xs text-muted">
+            Toca una para buscarla en SHEIN, o{" "}
+            <Link
+              href={`/shein?buscar=${encodeURIComponent(goalFromMissingPieces(response.missingPieces.map((piece) => piece.description)))}`}
+              className="font-semibold text-ink underline underline-offset-2"
+            >
+              arma una lista con tu talla y precios
+            </Link>
+            .
+          </p>
         </aside>
       )}
 

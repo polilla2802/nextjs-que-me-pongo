@@ -16,7 +16,7 @@ import { useCurrentUser } from "@/lib/firebase/auth-context";
 import { formatApproxMXN, pluralize } from "@/lib/format";
 import { FORMALITIES, FORMALITY_LABELS, type Formality } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
-import { OUTFIT_SLOT_LABELS, type OutfitSlot } from "@/lib/schemas/outfit";
+import { EMPTY_OUTFIT, OUTFIT_SLOT_LABELS, type OutfitItems, type OutfitSlot } from "@/lib/schemas/outfit";
 import { bodyPhotoFor, getBodyPhotos } from "@/lib/schemas/profile";
 import {
   BASE_SLOTS,
@@ -28,9 +28,10 @@ import {
   TRY_ON_STATUS_LABELS,
   tryOnSequence,
   type TryOnMode,
+  type TryOnStepRequest,
   type TryOnWaitingStatus,
 } from "@/lib/schemas/tryon";
-import { useTryOn, type TryOnRequest } from "@/lib/store/try-on";
+import { isProductTryOn, useTryOn, type TryOnProduct, type TryOnRequest } from "@/lib/store/try-on";
 
 /** Cabina de prueba (modal): elige foto, prendas y calidad; FASHN viste a la persona prenda por prenda. */
 export function TryOnBooth() {
@@ -90,6 +91,41 @@ function sleep(ms: number): Promise<void> {
 
 const NO_GARMENTS: ReadonlyMap<string, Garment> = new Map();
 
+/** Una prenda que pone la cabina: de tu clóset o la foto de un producto de SHEIN. */
+type BoothPiece = { key: string; slot: OutfitSlot; name: string; thumbUrl: string; garment: TryOnStepRequest["garment"] };
+
+/** Las prendas del outfit que se pueden probar (la base y las opcionales), en el orden en que se ponen. */
+function outfitPieces(items: OutfitItems, byId: ReadonlyMap<string, Garment>): BoothPiece[] {
+  return tryOnSequence(items, new Set(optionalTryOnSlots(items))).flatMap(({ slot, id }) => {
+    const garment = byId.get(id);
+    if (!garment) return [];
+    const main = garment.photos[0];
+    return [
+      {
+        key: id,
+        slot,
+        name: garment.name,
+        thumbUrl: main.thumbUrl,
+        garment: { url: main.url, category: garment.category, type: garment.type, view: main.view, printPlacement: garment.printPlacement },
+      },
+    ];
+  });
+}
+
+/** El producto de SHEIN: una sola pasada con la foto que subió la persona (de frente y sin datos del estampado). */
+function productPiece(product: TryOnProduct): BoothPiece[] {
+  if (product.category === "accessory") return [];
+  return [
+    {
+      key: `shein-${product.listId}-${product.suggestionId}`,
+      slot: product.category,
+      name: product.name,
+      thumbUrl: product.photo.thumbUrl,
+      garment: { url: product.photo.url, category: product.category, type: product.type, view: "frente", printPlacement: "ninguno" },
+    },
+  ];
+}
+
 function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onClose: () => void; onLock: (locked: boolean) => void }) {
   const user = useCurrentUser();
   const profileState = useProfile();
@@ -98,11 +134,14 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
   const photos = getBodyPhotos(profile);
   const available = FORMALITIES.filter((formality) => photos[formality]);
   const byId = garmentsState.status === "ready" ? garmentsState.byId : NO_GARMENTS;
+  const product = isProductTryOn(request) ? request.product : null;
+  const outfitRequest = isProductTryOn(request) ? null : request;
+  const items = outfitRequest?.items ?? EMPTY_OUTFIT;
 
   const suggested = bodyPhotoFor(photos, request.formality ?? "casual");
   const [photoFormality, setPhotoFormality] = useState<Formality | null>(suggested?.formality ?? null);
   const [mode, setMode] = useState<TryOnMode>("balanced");
-  const [optional, setOptional] = useState<Set<OutfitSlot>>(() => new Set(optionalTryOnSlots(request.items).filter((slot) => slot === "outerwear")));
+  const [optional, setOptional] = useState<Set<OutfitSlot>>(() => new Set(optionalTryOnSlots(items).filter((slot) => slot === "outerwear")));
   const [phase, setPhase] = useState<Phase>("setup");
   const [steps, setSteps] = useState<StepState[]>([]);
   const [image, setImage] = useState<string | null>(null);
@@ -116,9 +155,12 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
   const alive = useRef(true);
 
   const photo = photoFormality ? photos[photoFormality] : undefined;
+  // Todas las que se pueden probar; el producto de SHEIN y la base del outfit van siempre.
+  const candidates = useMemo(() => (product ? productPiece(product) : outfitPieces(items, byId)), [product, items, byId]);
+  const required = (piece: BoothPiece) => product != null || BASE_SLOTS.includes(piece.slot);
   const sequence = useMemo(
-    () => tryOnSequence(request.items, optional).filter((piece) => byId.has(piece.id)),
-    [request.items, optional, byId],
+    () => candidates.filter((piece) => product != null || BASE_SLOTS.includes(piece.slot) || optional.has(piece.slot)),
+    [candidates, product, optional],
   );
   const estimated = estimateTryOnCredits(mode, sequence.length);
   const running = phase === "running";
@@ -151,14 +193,16 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
     setSaveState({ kind: "saving" });
     try {
       const id = await saveTryOn(user.uid, {
-        outfitId: request.outfitId,
+        outfitId: outfitRequest?.outfitId ?? null,
+        product: product ? { listId: product.listId, suggestionId: product.suggestionId, name: product.name } : null,
         image: finalImage,
         title: request.title,
-        items: request.items,
-        garmentIds,
+        items,
+        // Un producto de SHEIN no es una prenda de tu clóset.
+        garmentIds: product ? [] : garmentIds,
         formality: request.formality,
         bodyFormality: photoFormality,
-        source: request.source,
+        source: outfitRequest?.source ?? "shein",
         model,
         mode,
         creditsUsed: usedCredits,
@@ -230,18 +274,16 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
       setSteps(sequence.map((): StepState => ({ kind: "pending" })));
     }
     for (let index = from; index < sequence.length; index += 1) {
-      const garment = byId.get(sequence[index].id);
-      if (!garment) continue;
+      const piece = sequence[index];
       let pending: Pending;
       if (resume && index === from) {
         pending = resume;
       } else {
         updateStep(index, { kind: "sending" });
-        const main = garment.photos[0];
         try {
           const started = await startTryOnStep({
             model: current ? { kind: "previous", image: current } : { kind: "photo", url: photo.url },
-            garment: { url: main.url, category: garment.category, type: garment.type, view: main.view, printPlacement: garment.printPlacement },
+            garment: piece.garment,
             mode,
           });
           lastModel.current = started.model;
@@ -284,11 +326,11 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
       updateStep(index, { kind: "done", creditsUsed: outcome.creditsUsed, seconds: outcome.seconds });
     }
     setPhase("done");
-    if (current) void save(current, total, lastModel.current ?? "tryon-max", sequence.map((piece) => piece.id));
+    if (current) void save(current, total, lastModel.current ?? "tryon-max", sequence.map((piece) => piece.key));
   }
 
   const windowImage = image ?? photo?.url ?? null;
-  const doneIds = sequence.filter((_, index) => steps[index]?.kind === "done").map((piece) => piece.id);
+  const doneIds = sequence.filter((_, index) => steps[index]?.kind === "done").map((piece) => piece.key);
 
   return (
     <div className="flex flex-col">
@@ -347,15 +389,13 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
               )}
 
               <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-sm font-semibold">Prendas que se prueban</legend>
+                <legend className="mb-2 text-sm font-semibold">{product ? "Lo que te pruebas" : "Prendas que se prueban"}</legend>
                 <ul className="flex flex-col gap-2">
-                  {tryOnSequence(request.items, new Set(optionalTryOnSlots(request.items))).map(({ slot, id }) => {
-                    const garment = byId.get(id);
-                    if (!garment) return null;
-                    const base = BASE_SLOTS.includes(slot);
-                    const checked = base || optional.has(slot);
+                  {candidates.map((piece) => {
+                    const base = required(piece);
+                    const checked = base || optional.has(piece.slot);
                     return (
-                      <li key={id}>
+                      <li key={piece.key}>
                         <label className={cn("flex items-center gap-3 text-sm", base ? "cursor-default" : "cursor-pointer")}>
                           <input
                             type="checkbox"
@@ -364,19 +404,21 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
                             onChange={() =>
                               setOptional((set) => {
                                 const next = new Set(set);
-                                if (next.has(slot)) next.delete(slot);
-                                else next.add(slot);
+                                if (next.has(piece.slot)) next.delete(piece.slot);
+                                else next.add(piece.slot);
                                 return next;
                               })
                             }
                             className="size-4 accent-ink"
                           />
                           <span className="relative h-12 w-9 shrink-0 overflow-hidden bg-surface">
-                            <Image src={garment.photos[0].thumbUrl} alt="" fill unoptimized sizes="36px" className="object-cover" />
+                            <Image src={piece.thumbUrl} alt="" fill unoptimized sizes="36px" className="object-cover" />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted">{OUTFIT_SLOT_LABELS[slot]}</span>
-                            <span className="line-clamp-1">{garment.name}</span>
+                            <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted">
+                              {product ? "De SHEIN" : OUTFIT_SLOT_LABELS[piece.slot]}
+                            </span>
+                            <span className="line-clamp-1">{piece.name}</span>
                           </span>
                           <span className="text-xs text-muted">{base ? "Siempre" : checked ? "Incluida" : "Opcional"}</span>
                         </label>
@@ -384,7 +426,11 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
                     );
                   })}
                 </ul>
-                <p className="text-xs text-muted">Los accesorios no se prueban. Cada prenda es una pasada del probador.</p>
+                <p className="text-xs text-muted">
+                  {product
+                    ? "Se prueba sobre tu foto: lo demás que traes puesto en ella se queda igual."
+                    : "Los accesorios no se prueban. Cada prenda es una pasada del probador."}
+                </p>
               </fieldset>
 
               <fieldset className="flex flex-col gap-2">
@@ -423,7 +469,7 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
             </>
           )}
 
-          {phase !== "setup" && <StepsList sequence={sequence} steps={steps} byId={byId} now={now} />}
+          {phase !== "setup" && <StepsList sequence={sequence} steps={steps} now={now} />}
 
           {running && (
             <div role="status" aria-live="polite" className="flex flex-col gap-2">
@@ -445,8 +491,14 @@ function BoothSession({ request, onClose, onLock }: { request: TryOnRequest; onC
               <p className="text-sm">
                 Usó {pluralize(credits, "crédito", "créditos")} ({formatApproxMXN(creditsToUSD(credits))}).
               </p>
-              {saveState?.kind === "saving" && <p className="text-sm text-muted">Guardando con tu outfit…</p>}
-              {saveState?.kind === "saved" && <p className="text-sm text-success">Guardado con tu outfit y en tu probador.</p>}
+              {saveState?.kind === "saving" && (
+                <p className="text-sm text-muted">{product ? "Guardando en tu probador…" : "Guardando con tu outfit…"}</p>
+              )}
+              {saveState?.kind === "saved" && (
+                <p className="text-sm text-success">
+                  {product ? "Guardado en tu probador y en tu lista de SHEIN." : "Guardado con tu outfit y en tu probador."}
+                </p>
+              )}
               {saveState?.kind === "error" && (
                 <div className="flex flex-wrap items-center gap-2 text-sm text-danger">
                   {saveState.text}
@@ -535,25 +587,14 @@ function describeStep(state: StepState, now: number): string {
 }
 
 /** Avance prenda por prenda: pendiente, enviando, en la fila de FASHN, vistiéndote, lista. */
-function StepsList({
-  sequence,
-  steps,
-  byId,
-  now,
-}: {
-  sequence: ReadonlyArray<{ slot: OutfitSlot; id: string }>;
-  steps: ReadonlyArray<StepState>;
-  byId: ReadonlyMap<string, Garment>;
-  now: number;
-}) {
+function StepsList({ sequence, steps, now }: { sequence: ReadonlyArray<BoothPiece>; steps: ReadonlyArray<StepState>; now: number }) {
   return (
     <ol aria-label="Avance" className="flex flex-col gap-2.5">
       {sequence.map((piece, index) => {
-        const garment = byId.get(piece.id);
         const state = steps[index] ?? { kind: "pending" };
         const busy = state.kind === "sending" || state.kind === "waiting";
         return (
-          <li key={piece.id} className="flex items-center gap-3">
+          <li key={piece.key} className="flex items-center gap-3">
             <span
               aria-hidden
               className={cn(
@@ -575,10 +616,10 @@ function StepsList({
               )}
             </span>
             <span className="relative h-10 w-8 shrink-0 overflow-hidden bg-surface">
-              {garment && <Image src={garment.photos[0].thumbUrl} alt="" fill unoptimized sizes="32px" className="object-cover" />}
+              <Image src={piece.thumbUrl} alt="" fill unoptimized sizes="32px" className="object-cover" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="line-clamp-1 text-sm">{garment?.name ?? "Prenda"}</span>
+              <span className="line-clamp-1 text-sm">{piece.name}</span>
               <span className={cn("block text-xs tabular-nums", state.kind === "failed" ? "text-danger" : "text-muted")}>
                 {describeStep(state, now)}
               </span>
