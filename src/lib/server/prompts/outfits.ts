@@ -18,6 +18,7 @@ import {
   type GarmentCategory,
 } from "@/lib/schemas/enums";
 import { GARMENT_FIT_LABELS, PATTERN_LABELS, PRINT_PLACEMENT_LABELS } from "@/lib/schemas/garment";
+import { describeOccasionRules } from "@/lib/cabina/outfit-rules";
 import { describeWeatherCode, rainChanceOf } from "@/lib/weather";
 
 /** Sonnet propone más de los que se muestran; las reglas de `lib/cabina/outfit-rules.ts` eligen los 3 mejores. */
@@ -33,7 +34,7 @@ Cómo armar cada outfit:
 - Usa solo ids que existan en el catálogo. Nunca inventes prendas ni ids.
 - La base es top + bottom, o una onepiece (vestido u overol) sin top ni bottom.
 - Cada prenda va en el lugar de su categoría (la primera palabra de cada línea del catálogo): top, bottom, onepiece, outerwear, footwear, headwear o accessory.
-- footwear: incluye calzado siempre que el clóset tenga uno que funcione.
+- footwear: incluye calzado siempre que el clóset tenga uno que funcione (si lo tiene, un outfit sin calzado se descarta).
 - outerwear: inclúyela en invierno, cuando la formalidad la pide (saco en formal) o cuando suma al look; en verano casi nunca.
 - headwear y accesorios: opcionales, solo si suman y van con la formalidad (nada de gorras en un look formal). Máximo 3 accesorios.
 
@@ -53,7 +54,12 @@ Temporada: en invierno, capas y telas abrigadoras; en verano, prendas ligeras y 
 
 Clima: si la petición trae el clima, viste para ese día. Con lluvia probable, calzado cerrado y una chamarra o capa que aguante el agua (nada de gamuza ni sandalias). Con frío, o con mucha diferencia entre la mañana y la tarde, capas que se puedan quitar. Con calor, telas ligeras y frescas. Con sol fuerte, una gorra o lentes si van con el look. Si el clima influyó en el outfit, dilo en la explicación.
 
-Ocasión: cita (cuidado pero relajado), trabajo (pulcro), cena, fiesta (con un detalle llamativo), viaje (cómodo y práctico), deporte (deportivo) o día a día.
+Ocasión (se revisa en código; las prendas que no van ya no vienen en el catálogo): ${describeOccasionRules()}. Prefiere las prendas etiquetadas para la ocasión pedida.
+
+Para que se vea lo mejor posible (también se califica en código):
+- Un punto de interés: un color protagonista, un estampado o contraste entre claros y oscuros. Evita que todo quede en tonos parecidos, salvo en looks formales o de trabajo.
+- Estado: en una ocasión arreglada o un look formal, evita las prendas en estado viejo.
+- Proporción: equilibra los cortes (holgado arriba con ajustado abajo, o al revés), salvo que a la persona le guste todo holgado.
 
 Personaliza con el perfil:
 - Colores: elige combinaciones que favorezcan su tono de piel y subtono, prefiere sus colores favoritos y evita los que no le gustan. Máximo tres colores principales por outfit, con neutros de base.

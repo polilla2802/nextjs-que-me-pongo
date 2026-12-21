@@ -14,6 +14,7 @@ import {
   type OutfitContext,
 } from "@/lib/cabina/analysis";
 import { toAiCatalogItem } from "@/lib/cabina/catalog";
+import { HARD_RULES, SCORE_ADJUSTMENTS } from "@/lib/cabina/outfit-rules";
 import type { Garment } from "@/lib/schemas/garment";
 import { garmentFingerprint, type GarmentReview } from "@/lib/schemas/garment-review";
 import { makeGarment } from "./fixtures";
@@ -42,17 +43,18 @@ describe("Analizar mi outfit", () => {
     expect(inferFormality({ accessories: [] }, byId)).toBe("casual");
   });
 
-  it("un casual limpio con calzado es un 10; sin calzado baja un punto y lo sugiere", () => {
+  it("un casual limpio con calzado es impecable; sin calzado baja 1.5 puntos y lo sugiere", () => {
     const byId = byIdOf(tee, jeans, sneakers);
     const full = analyzeOutfit({ top: tee.id, bottom: jeans.id, footwear: sneakers.id, accessories: [] }, byId, context);
-    expect(outfitGrade(full)).toBe(10);
+    // No llega a 10: sin estado marcado (cuenta como usada) y el contraste suma un poco menos que un color.
+    expect(outfitGrade(full)).toBe(9.8);
     expect(gradeVerdict(full)).toEqual({ label: "Impecable", tone: "great" });
     expect(outfitTips(full, { top: tee.id, bottom: jeans.id, footwear: sneakers.id, accessories: [] }, byId, context)).toEqual([]);
 
     const items = { top: tee.id, bottom: jeans.id, accessories: [] };
     const noShoes = analyzeOutfit(items, byId, context);
-    expect(outfitGrade(noShoes)).toBe(9);
-    expect(outfitTips(noShoes, items, byId, context)).toContain("Agrega calzado: sube 1 punto.");
+    expect(outfitGrade(noShoes)).toBe(8.3);
+    expect(outfitTips(noShoes, items, byId, context)).toContain("Agrega calzado: sube 1.5 puntos.");
   });
 
   it("usar las prendas hace poco no le baja a la calificación", () => {
@@ -60,7 +62,7 @@ describe("Analizar mi outfit", () => {
     const byId = byIdOf(worn, jeans, sneakers);
     const check = analyzeOutfit({ top: worn.id, bottom: jeans.id, footwear: sneakers.id, accessories: [] }, byId, context);
     expect(check.breakdown.recentIds).toEqual([worn.id]);
-    expect(outfitGrade(check)).toBe(10);
+    expect(outfitGrade(check)).toBe(9.8);
     expect(check.score).toBeLessThan(check.styleScore);
   });
 
@@ -95,6 +97,29 @@ describe("Analizar mi outfit", () => {
     expect(outfitTips(check, items, byId, context)).toContain(
       "Cambia Playera verde o Shorts azules por una prenda neutra (negro, blanco, gris, beige o mezclilla).",
     );
+  });
+
+  it("ocasión: dice qué prenda no va y una prenda vieja en algo arreglado resta mucho", () => {
+    const shorts = makeGarment({ type: "shorts", name: "Shorts beige", colorFamilies: ["beige"] });
+    const byId = byIdOf(tee, shorts, sneakers, jeans);
+    const work = { ...context, occasion: "trabajo" as const };
+    const items = { top: tee.id, bottom: shorts.id, footwear: sneakers.id, accessories: [] };
+    const check = analyzeOutfit(items, byId, work);
+    expect(check.ok).toBe(false);
+    expect(check.broken).toContain(HARD_RULES.occasion);
+    expect(outfitTips(check, items, byId, work)[0]).toBe("Para trabajo, cambia Shorts beige: no va con la ocasión.");
+
+    const oldTee = makeGarment({ type: "playera", name: "Playera vieja", colorFamilies: ["blanco"], condition: "vieja" });
+    const withOld = byIdOf(oldTee, jeans, sneakers);
+    const oldItems = { top: oldTee.id, bottom: jeans.id, footwear: sneakers.id, accessories: [] };
+    const date = { ...context, occasion: "cita" as const };
+    const forDate = analyzeOutfit(oldItems, withOld, date);
+    const everyday = analyzeOutfit(oldItems, withOld, { ...context, occasion: "diario" });
+    expect(forDate.breakdown.parts.condition).toBe(0.5);
+    expect(everyday.breakdown.parts.condition).toBe(0.5);
+    // En una cita, además, cada prenda vieja resta 2 puntos aparte; en el día a día, no.
+    expect(forDate.styleScore).toBeCloseTo(everyday.styleScore - SCORE_ADJUSTMENTS.wornOut);
+    expect(outfitTips(forDate, oldItems, withOld, date)).toContain("Playera vieja se ve gastada: para cita usa una en mejor estado (cada una resta 2 puntos).");
   });
 
   it("formatos", () => {

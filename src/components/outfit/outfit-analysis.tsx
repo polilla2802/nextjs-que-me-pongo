@@ -70,7 +70,7 @@ export function OutfitAnalysis({
   const byId = garmentsState.status === "ready" ? garmentsState.byId : NO_GARMENTS_BY_ID;
   // Las prendas borradas no se mandan ni cuentan para saber si el análisis sigue vigente.
   const analyzable = useMemo(() => pruneOutfit(items, (id) => byId.has(id)), [items, byId]);
-  const { target, check } = useRulesCheck(analyzable, byId, formality, season, today);
+  const { target, check } = useRulesCheck(analyzable, byId, formality, season, today, occasion);
   const [run, setRun] = useState<Run>({ status: "idle" });
   const loading = run.status === "loading";
 

@@ -11,8 +11,10 @@ temporada. Después te los "pone" en una foto tuya.
 - **Alta de prendas con IA:** tomas la foto y Claude (Haiku) llena la ficha: tipo, colores, formalidad,
   temporada, estampado, ocasiones y estilo. Tú la corriges antes de guardar.
 - **La Cabina:** eliges formalidad, temporada y ocasión, y Claude (Sonnet) propone outfits con tu clóset. Las
-  reglas de moda del código (`src/lib/cabina/outfit-rules.ts`) filtran el clóset antes, descartan los que
-  rompen una regla dura y eligen los 3 mejores.
+  reglas de moda del código (`src/lib/cabina/outfit-rules.ts`) filtran el clóset antes (temporada, formalidad y
+  lo que no va con la ocasión), descartan los que rompen una regla dura y eligen los 3 mejores. La calificación
+  cuenta colores, formalidad, ocasión, calzado, un punto de interés, el estado de la ropa y la proporción; el
+  clima y la rotación solo desempatan.
 - **Clima:** con la ciudad de tu perfil, o con «Usar mi ubicación» (redondeada a ~1 km, solo esa vez y sin
   guardarla), La Cabina consulta el pronóstico de hoy o mañana en [Open-Meteo](https://open-meteo.com/): elige
   la temporada, avisa si va a llover o a hacer frío y le pasa el clima a Claude. A Claude solo le llegan los

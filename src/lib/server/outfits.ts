@@ -1,7 +1,7 @@
 import "server-only";
 import { prefilterCatalog, scoreOutfit } from "@/lib/cabina/outfit-rules";
 import type { OutfitsRequest, OutfitsResponse } from "@/lib/schemas/api";
-import { GARMENT_TYPES } from "@/lib/schemas/enums";
+import { GARMENT_TYPES, OCCASION_LABELS } from "@/lib/schemas/enums";
 import { aiOutfitsSchema } from "@/lib/schemas/outfit";
 import { CLAUDE_SUGGEST_MODEL, parseWithClaude } from "./anthropic";
 import { ApiError } from "./http";
@@ -27,7 +27,9 @@ export async function suggestOutfits(input: OutfitsRequest): Promise<OutfitsResp
     throw new ApiError(
       400,
       "BAD_REQUEST",
-      "Para armar un outfit necesitas al menos una prenda de arriba y una de abajo (o un vestido u overol).",
+      input.occasion
+        ? `Con esa formalidad y ocasión (${OCCASION_LABELS[input.occasion].toLowerCase()}) no te queda una prenda de arriba y una de abajo (o un vestido u overol). Prueba con otra formalidad u ocasión.`
+        : "Para armar un outfit necesitas al menos una prenda de arriba y una de abajo (o un vestido u overol).",
     );
   }
 
@@ -69,11 +71,13 @@ export async function suggestOutfits(input: OutfitsRequest): Promise<OutfitsResp
     previousSignatures: new Set(previous.map((outfit) => outfit.map((entry) => entry.item.id).sort().join(","))),
     limit: Number.POSITIVE_INFINITY,
   });
-  // Capa 1: descarta los que rompen reglas duras y se queda con los de mejor puntaje.
-  // Si ninguno pasa, se muestran los de Sonnet tal cual (mejor algo que nada).
+  // Capa 1: descarta los que rompen reglas duras y se queda con los de mejor puntaje (el clima y la rotación solo
+  // desempatan). Si hay calzado que va, un outfit sin calzado no pasa. Si ninguno pasa, se muestran los que rompen
+  // menos reglas (mejor algo que nada; la pantalla avisa que no pasan).
+  const rules = { ...input, requireShoes: entries.some((entry) => entry.category === "footwear") };
   const scored = sanitized.outfits
-    .map((outfit) => ({ outfit, check: scoreOutfit(outfit.items, byId, input) }))
-    .sort((a, b) => b.check.score - a.check.score);
+    .map((outfit) => ({ outfit, check: scoreOutfit(outfit.items, byId, rules) }))
+    .sort((a, b) => a.check.broken.length - b.check.broken.length || b.check.score - a.check.score);
   for (const { outfit, check } of scored) {
     if (!check.ok) console.info(`[rules] descartado "${outfit.title}": ${check.broken.join(", ")}`);
   }

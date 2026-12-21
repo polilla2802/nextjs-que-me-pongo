@@ -1,4 +1,13 @@
-import { COLOR_FAMILY_INFO, FORMALITIES, FORMALITY_LABELS, type ColorFamily, type Formality, type Season } from "@/lib/schemas/enums";
+import {
+  COLOR_FAMILY_INFO,
+  FORMALITIES,
+  FORMALITY_LABELS,
+  OCCASION_LABELS,
+  type ColorFamily,
+  type Formality,
+  type Occasion,
+  type Season,
+} from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
 import { garmentReviewMatches, type GarmentReview } from "@/lib/schemas/garment-review";
 import {
@@ -16,10 +25,13 @@ import {
   accentColor,
   FORMALITY_RANK,
   HARD_RULES,
+  SCORE_ADJUSTMENTS,
   scoreOutfit,
   type ColorAnalysis,
   type RuleCheck,
   type RuleEntry,
+  type ScoreBreakdown,
+  type ScorePartKey,
 } from "./outfit-rules";
 
 /**
@@ -28,13 +40,14 @@ import {
  * a fichas para las reglas y el resultado a textos para la pantalla.
  */
 
-/** Para qué se califica el outfit: la ocasión y los gustos de color de la persona. */
+/** Para qué se califica el outfit: formalidad, temporada, ocasión y lo que importa del perfil. */
 export type OutfitContext = {
   formality: Formality;
   season: Season | null;
+  occasion?: Occasion | null;
   /** Hoy (AAAA-MM-DD), para la rotación. */
   today: string;
-  profile: Pick<ProfileDraft, "favoriteColors" | "avoidColors">;
+  profile: Pick<ProfileDraft, "favoriteColors" | "avoidColors" | "undertone" | "fitPreference">;
 };
 
 /** Fichas para las reglas de las prendas del outfit que siguen existiendo (las archivadas cuentan). */
@@ -80,8 +93,14 @@ export function analyzeOutfit(items: OutfitItems, byId: ReadonlyMap<string, Garm
   return scoreOutfit(items, outfitRuleEntries(items, byId), {
     formality: context.formality,
     season: context.season,
+    occasion: context.occasion ?? null,
     today: context.today,
-    profile: { favoriteColors: context.profile.favoriteColors ?? [], avoidColors: context.profile.avoidColors ?? [] },
+    profile: {
+      favoriteColors: context.profile.favoriteColors ?? [],
+      avoidColors: context.profile.avoidColors ?? [],
+      undertone: context.profile.undertone,
+      fitPreference: context.profile.fitPreference,
+    },
   });
 }
 
@@ -200,7 +219,76 @@ export function describeColors(colors: ColorAnalysis): string {
   }
 }
 
+/** Nombres de prendas para los textos ("a, b y c"). */
+type NamesOf = (ids: ReadonlyArray<string>) => string;
+
+/** Cómo va el outfit con la ocasión, en una frase (null si no se eligió ocasión). */
+export function describeOccasionFit(breakdown: ScoreBreakdown, names: NamesOf): string | null {
+  if (!breakdown.occasion) return null;
+  const label = OCCASION_LABELS[breakdown.occasion].toLowerCase();
+  const { match, untagged, other, discouraged, banned } = breakdown.occasionIds;
+  if (banned.length) return `${capitalize(names(banned))} no va para ${label}.`;
+  if (discouraged.length) return `Para ${label}, ${names(discouraged)} no luce.`;
+  if (!other.length && !untagged.length) return `Todas sus prendas son para ${label}.`;
+  if (match.length) return `${capitalize(names(match))} ${match.length > 1 ? "son" : "es"} para ${label}; lo demás está pensado para otras ocasiones.`;
+  if (other.length) return `Sus prendas están pensadas para otras ocasiones, no para ${label}.`;
+  return `Sus prendas no tienen ocasiones marcadas.`;
+}
+
+/** El punto de interés, en una frase. */
+export function describeInterest(breakdown: ScoreBreakdown): string {
+  switch (breakdown.interest.kind) {
+    case "color":
+      return "Tiene un color que atrae la mirada.";
+    case "estampado":
+      return "Tiene un estampado que atrae la mirada.";
+    case "contraste":
+      return "Buen contraste entre prendas claras y oscuras.";
+    case "tonal_elegante":
+      return "Tonos parecidos: sobrio y elegante.";
+    case "plano":
+      return "Todo va en tonos parecidos: se ve plano.";
+    case "sin_detalle":
+      return "Le falta un color o estampado que destaque.";
+  }
+}
+
+/** El estado de sus prendas, en una frase. */
+export function describeCondition(breakdown: ScoreBreakdown, names: NamesOf): string {
+  if (breakdown.wornOutIds.length) {
+    const many = breakdown.wornOutIds.length > 1;
+    return `${capitalize(names(breakdown.wornOutIds))} ${many ? "están gastadas" : "está gastada"}${breakdown.dressy ? ": para algo arreglado se nota mucho." : "."}`;
+  }
+  return breakdown.parts.condition === 1 ? "Todo está como nuevo." : "En buen estado (cuenta la prenda más usada).";
+}
+
+/** Cómo se equilibran los cortes, en una frase (null si no se sabe). */
+export function describeProportion(breakdown: ScoreBreakdown): string | null {
+  switch (breakdown.proportion) {
+    case "equilibrada":
+      return "Los cortes de arriba y abajo se equilibran.";
+    case "todo_holgado":
+      return "Arriba y abajo holgados: la silueta se pierde.";
+    case "todo_ajustado":
+      return "Arriba y abajo ajustados.";
+    default:
+      return null;
+  }
+}
+
 const MAX_TIPS = 3;
+
+/** "1 punto", "0.8 puntos". */
+function pointsText(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return `${formatGrade(rounded)} ${rounded === 1 ? "punto" : "puntos"}`;
+}
+
+/** Cuántos puntos (sobre 10) faltan en una parte del puntaje. */
+export function missingPoints(check: RuleCheck, key: ScorePartKey): number {
+  const value = check.breakdown.parts[key];
+  return value == null ? 0 : check.breakdown.maxPoints[key] * (1 - value);
+}
 
 /** Qué cambiar para subirle (lo que más pesa primero; máximo 3). */
 export function outfitTips(
@@ -212,7 +300,9 @@ export function outfitTips(
   const tips: string[] = [];
   const { breakdown } = check;
   const nameOf = (id: string | undefined) => (id ? byId.get(id)?.name : undefined) ?? "esa prenda";
+  const namesOf = (ids: ReadonlyArray<string>, conjunction: "y" | "o" = "y") => joinList(ids.map(nameOf), conjunction);
   const wanted = FORMALITY_RANK[context.formality];
+  const occasionLabel = breakdown.occasion ? OCCASION_LABELS[breakdown.occasion].toLowerCase() : null;
   const clothes = outfitGarmentIds(items)
     .map((id) => byId.get(id))
     .filter((garment): garment is Garment => garment != null && garment.category !== "accessory");
@@ -220,22 +310,34 @@ export function outfitTips(
   const farthest = clothes.reduce<Garment | null>((best, garment) => (distance(garment) > (best ? distance(best) : 0) ? garment : best), null);
   const towards = (garment: Garment) => (FORMALITY_RANK[garment.formality] > wanted ? "más formal" : "más casual");
 
+  // Reglas duras
   if (farthest && (check.broken.includes(HARD_RULES.opposite) || check.broken.includes(HARD_RULES.formality))) {
     tips.push(`Cambia ${farthest.name} (${FORMALITY_LABELS[farthest.formality].toLowerCase()}) por algo ${towards(farthest)}.`);
   }
+  if (check.broken.includes(HARD_RULES.occasion) && occasionLabel) {
+    tips.push(`Para ${occasionLabel}, cambia ${namesOf(breakdown.occasionIds.banned)}: no va con la ocasión.`);
+  }
   if (check.broken.includes(HARD_RULES.prints)) {
-    tips.push(`Deja solo una prenda estampada: ${joinList(breakdown.printedIds.map(nameOf))} compiten.`);
+    tips.push(`Deja solo una prenda estampada: ${namesOf(breakdown.printedIds)} compiten.`);
   }
   if (check.broken.includes(HARD_RULES.coat)) {
     tips.push(`Para verano, quita ${nameOf(items.outerwear)} o cámbialo por algo ligero.`);
   }
-  if (!breakdown.hasShoes) tips.push("Agrega calzado: sube 1 punto.");
+
+  // Lo que más resta
   if (breakdown.avoidedIds.length) {
     const many = breakdown.avoidedIds.length > 1;
     tips.push(
-      `${capitalize(joinList(breakdown.avoidedIds.map(nameOf)))} ${many ? "tienen colores" : "tiene un color"} que evitas: cada una resta 1.5 puntos.`,
+      `${capitalize(namesOf(breakdown.avoidedIds))} ${many ? "tienen colores" : "tiene un color"} que evitas: cada una resta 1.5 puntos.`,
     );
   }
+  if (breakdown.dressy && breakdown.wornOutIds.length) {
+    const many = breakdown.wornOutIds.length > 1;
+    tips.push(
+      `${capitalize(namesOf(breakdown.wornOutIds))} ${many ? "se ven gastadas" : "se ve gastada"}: para ${occasionLabel ?? FORMALITY_LABELS[context.formality].toLowerCase()} usa ${many ? "unas" : "una"} en mejor estado (cada una resta ${pointsText(10 * SCORE_ADJUSTMENTS.wornOut)}).`,
+    );
+  }
+  if (!breakdown.hasShoes) tips.push(`Agrega calzado: sube ${pointsText(missingPoints(check, "shoes"))}.`);
   const entries = outfitRuleEntries(items, byId);
   const coloredNames = joinList(
     clothes
@@ -252,6 +354,22 @@ export function outfitTips(
     tips.push("Deja uno o dos colores protagonistas y lo demás en neutros.");
   } else if (breakdown.colors.relation === "multicolor" && breakdown.colors.accents.length > 1) {
     tips.push("Deja la prenda multicolor como la única nota de color y lo demás en neutros.");
+  }
+  if (breakdown.occasionIds.discouraged.length && occasionLabel) {
+    const many = breakdown.occasionIds.discouraged.length > 1;
+    tips.push(
+      `Para ${occasionLabel}, ${namesOf(breakdown.occasionIds.discouraged)} no ${many ? "lucen" : "luce"}: algo más arreglado le subiría (cada una resta ${pointsText(10 * SCORE_ADJUSTMENTS.discouraged)}).`,
+    );
+  }
+  if (breakdown.interest.kind === "sin_detalle") {
+    tips.push(`Para ${occasionLabel ?? "la ocasión"}, suma una prenda con color o estampado: le falta un punto de atención.`);
+  } else if (breakdown.interest.kind === "plano") {
+    tips.push("Todo va en tonos parecidos: una prenda más clara u oscura, o un color, le daría vida.");
+  }
+  if (breakdown.proportion === "todo_holgado") {
+    tips.push("Arriba y abajo van holgados: combina una prenda holgada con una más ajustada, o fájate la de arriba.");
+  } else if (breakdown.proportion === "todo_ajustado") {
+    tips.push("Todo va ajustado: una prenda de corte regular u holgado equilibra la silueta.");
   }
   if (!check.broken.length && farthest && breakdown.formalityFit < 0.9) {
     tips.push(

@@ -1,6 +1,6 @@
 import "server-only";
-import { describeColors } from "@/lib/cabina/analysis";
-import type { RuleCheck } from "@/lib/cabina/outfit-rules";
+import { describeColors, describeCondition, describeInterest, describeOccasionFit, describeProportion } from "@/lib/cabina/analysis";
+import type { RuleCheck, ScorePartKey } from "@/lib/cabina/outfit-rules";
 import type { OutfitReviewRequest } from "@/lib/schemas/api";
 import { FORMALITIES, FORMALITY_LABELS, OCCASION_LABELS, SEASON_LABELS } from "@/lib/schemas/enums";
 import { OUTFIT_SLOT_LABELS, outfitPieces, type OutfitItems } from "@/lib/schemas/outfit";
@@ -47,6 +47,9 @@ export function formatReviewRequest(
   const { breakdown } = check;
   const names = (ids: ReadonlyArray<string>) => ids.map((id) => clip(byId.get(id)?.item.name ?? id, 40)).join(", ");
   const averageLabel = FORMALITY_LABELS[FORMALITIES[Math.round(breakdown.averageFormality)]].toLowerCase();
+  const part = (key: ScorePartKey) => `${decimal(breakdown.maxPoints[key] * (breakdown.parts[key] ?? 0))} de ${decimal(breakdown.maxPoints[key])}`;
+  const occasionFit = describeOccasionFit(breakdown, names);
+  const proportion = describeProportion(breakdown);
   const lines: Array<string | null> = [
     "OUTFIT A ANALIZAR",
     ...outfitPieces(items).map(({ slot, id }) => {
@@ -63,12 +66,19 @@ export function formatReviewRequest(
     "EVALUACIÓN DE LAS REGLAS (calculada en código)",
     `- Calificación de las reglas: ${decimal(rules.grade)} de 10`,
     `- Reglas duras: ${check.ok ? "las cumple todas" : `rompe ${check.broken.join("; ")}`}`,
-    `- Colores: ${describeColors(breakdown.colors)} (${decimal(5 * breakdown.colors.harmony)} de 5)`,
-    `- Formalidad: en promedio ${averageLabel} (${decimal(2.5 * breakdown.formalityFit)} de 2.5)`,
-    `- Calzado: ${breakdown.hasShoes ? "sí lleva" : "no lleva"}`,
+    `- Colores: ${describeColors(breakdown.colors)} (${part("colors")})`,
+    `- Formalidad: en promedio ${averageLabel} (${part("formality")})`,
+    occasionFit ? `- Ocasión: ${occasionFit} (${part("occasion")})` : null,
+    `- Calzado: ${breakdown.hasShoes ? "sí lleva" : "no lleva"} (${part("shoes")})`,
+    `- Punto de interés: ${describeInterest(breakdown)} (${part("interest")})`,
+    `- Estado de la ropa: ${describeCondition(breakdown, names)} (${part("condition")})`,
+    proportion ? `- Proporción: ${proportion} (${part("proportion")})` : null,
     breakdown.printedIds.length ? `- Estampados protagonistas: ${names(breakdown.printedIds)}` : null,
     breakdown.favoriteIds.length ? `- En sus colores favoritos: ${names(breakdown.favoriteIds)}` : null,
     breakdown.avoidedIds.length ? `- Con colores que evita: ${names(breakdown.avoidedIds)}` : null,
+    breakdown.dressy && breakdown.wornOutIds.length ? `- Gastadas para algo arreglado (−2 cada una): ${names(breakdown.wornOutIds)}` : null,
+    breakdown.occasionIds.discouraged.length ? `- No lucen para la ocasión (−1 cada una): ${names(breakdown.occasionIds.discouraged)}` : null,
+    breakdown.flatteringIds.length ? `- Cerca de la cara, en un color que favorece su subtono: ${names(breakdown.flatteringIds)}` : null,
     `- Rango permitido para tu calificación: de ${decimal(rules.range.min)} a ${decimal(rules.range.max)}`,
     "",
     "Analiza este outfit.",

@@ -153,10 +153,16 @@ export function OutfitResults({
         if (review && reviewMatches(review, option.items, request.formality, request.season)) {
           return { value: review.grade, ok: review.rulesOk, byStylist: true };
         }
-        const check = analyzeOutfit(option.items, byId, { formality: request.formality, season: request.season, today, profile: profile ?? {} });
+        const check = analyzeOutfit(option.items, byId, {
+          formality: request.formality,
+          season: request.season,
+          occasion: request.occasion,
+          today,
+          profile: profile ?? {},
+        });
         return { value: outfitGrade(check), ok: check.ok, byStylist: false };
       }),
-    [response.outfits, reviews, byId, request.formality, request.season, today, profile],
+    [response.outfits, reviews, byId, request.formality, request.season, request.occasion, today, profile],
   );
   const index = Math.min(active, response.outfits.length - 1);
   const outfit = response.outfits[index];

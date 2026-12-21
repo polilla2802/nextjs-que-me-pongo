@@ -8,6 +8,10 @@ import {
   analyzeOutfit,
   canAnalyze,
   describeColors,
+  describeCondition,
+  describeInterest,
+  describeOccasionFit,
+  describeProportion,
   formatGrade,
   gradeColor,
   gradeVerdict,
@@ -16,9 +20,19 @@ import {
   outfitGrade,
   outfitTips,
 } from "@/lib/cabina/analysis";
-import type { RuleCheck } from "@/lib/cabina/outfit-rules";
+import { SCORE_ADJUSTMENTS, type RuleCheck, type ScorePartKey } from "@/lib/cabina/outfit-rules";
 import { useProfile } from "@/lib/data/profile-context";
-import { COLOR_FAMILY_INFO, FORMALITIES, FORMALITY_LABELS, SEASON_LABELS, type Formality, type Season } from "@/lib/schemas/enums";
+import {
+  COLOR_FAMILY_INFO,
+  FORMALITIES,
+  FORMALITY_LABELS,
+  OCCASION_LABELS,
+  SEASON_LABELS,
+  UNDERTONE_INFO,
+  type Formality,
+  type Occasion,
+  type Season,
+} from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
 import type { OutfitItems } from "@/lib/schemas/outfit";
 import type { ProfileDraft } from "@/lib/schemas/profile";
@@ -45,21 +59,22 @@ function describeFormality(average: number, target: Formality): string {
   return `En promedio sus prendas son ${averageLabel}: más ${direction} que ${wanted}.`;
 }
 
-/** La calificación de las reglas de moda (sin IA) para estas prendas, formalidad y temporada. */
+/** La calificación de las reglas de moda (sin IA) para estas prendas, formalidad, temporada y ocasión. */
 export function useRulesCheck(
   items: OutfitItems,
   byId: ReadonlyMap<string, Garment>,
   formality: Formality | null,
   season: Season | null,
   today: string,
+  occasion: Occasion | null = null,
 ): { target: Formality; check: RuleCheck | null } {
   const profileState = useProfile();
   const profile = profileState.status === "ready" ? profileState.profile : NO_PROFILE;
   const target = formality ?? inferFormality(items, byId);
   const ready = canAnalyze(items, byId);
   const check = useMemo(
-    () => (ready ? analyzeOutfit(items, byId, { formality: target, season, today, profile }) : null),
-    [ready, items, byId, target, season, today, profile],
+    () => (ready ? analyzeOutfit(items, byId, { formality: target, season, occasion, today, profile }) : null),
+    [ready, items, byId, target, season, occasion, today, profile],
   );
   return { target, check };
 }
@@ -82,6 +97,9 @@ export function RulesBreakdown({
   const { breakdown } = check;
   const tips = outfitTips(check, items, byId, { formality: target });
   const names = (ids: ReadonlyArray<string>) => joinList(ids.map((id) => byId.get(id)?.name ?? "una prenda"));
+  const part = (key: ScorePartKey) => `${points(breakdown.maxPoints[key] * (breakdown.parts[key] ?? 0))} / ${points(breakdown.maxPoints[key])}`;
+  const occasionDetail = describeOccasionFit(breakdown, names);
+  const proportionDetail = describeProportion(breakdown);
 
   return (
     <div className="flex flex-col gap-4">
@@ -90,7 +108,7 @@ export function RulesBreakdown({
       <dl className="flex flex-col divide-y divide-line text-sm">
         <Factor
           label="Colores"
-          value={`${points(5 * breakdown.colors.harmony)} / 5`}
+          value={part("colors")}
           detail={
             <>
               {breakdown.colors.accents.map((family) => (
@@ -106,36 +124,65 @@ export function RulesBreakdown({
             </>
           }
         />
-        <Factor
-          label="Formalidad"
-          value={`${points(2.5 * breakdown.formalityFit)} / 2.5`}
-          detail={describeFormality(breakdown.averageFormality, target)}
-        />
-        <Factor label="Calzado" value={`${breakdown.hasShoes ? "1" : "0"} / 1`} detail={breakdown.hasShoes ? "Lleva calzado." : "Sin calzado."} />
+        <Factor label="Formalidad" value={part("formality")} detail={describeFormality(breakdown.averageFormality, target)} />
+        {occasionDetail && (
+          <Factor
+            label={`Ocasión: ${OCCASION_LABELS[breakdown.occasion!]}`}
+            value={part("occasion")}
+            danger={breakdown.occasionIds.banned.length > 0}
+            detail={occasionDetail}
+          />
+        )}
+        <Factor label="Calzado" value={part("shoes")} detail={breakdown.hasShoes ? "Lleva calzado." : "Sin calzado: el outfit se ve incompleto."} />
+        <Factor label="Punto de interés" value={part("interest")} detail={describeInterest(breakdown)} />
+        <Factor label="Estado de la ropa" value={part("condition")} danger={breakdown.dressy && breakdown.wornOutIds.length > 0} detail={describeCondition(breakdown, names)} />
+        {proportionDetail && <Factor label="Proporción" value={part("proportion")} detail={proportionDetail} />}
         {breakdown.favoriteIds.length > 0 && (
           <Factor
             label="Tus colores"
-            value={points(0.5 * breakdown.favoriteIds.length, true)}
+            value={points(10 * SCORE_ADJUSTMENTS.favorite * Math.min(2, breakdown.favoriteIds.length), true)}
             detail={`${names(breakdown.favoriteIds)}: en tus colores favoritos.`}
           />
         )}
         {breakdown.avoidedIds.length > 0 && (
           <Factor
             label="Colores que evitas"
-            value={points(-1.5 * breakdown.avoidedIds.length, true)}
+            value={points(-10 * SCORE_ADJUSTMENTS.avoided * breakdown.avoidedIds.length, true)}
             danger
             detail={`${names(breakdown.avoidedIds)}.`}
           />
         )}
-        <Factor label="Base" value="1.5" detail="Todo outfit completo arranca con 1.5 puntos." />
+        {breakdown.dressy && breakdown.wornOutIds.length > 0 && (
+          <Factor
+            label="Gastada para la ocasión"
+            value={points(-10 * SCORE_ADJUSTMENTS.wornOut * breakdown.wornOutIds.length, true)}
+            danger
+            detail={`${names(breakdown.wornOutIds)}: en algo arreglado una prenda vieja se nota mucho.`}
+          />
+        )}
+        {breakdown.occasionIds.discouraged.length > 0 && (
+          <Factor
+            label="No luce para la ocasión"
+            value={points(-10 * SCORE_ADJUSTMENTS.discouraged * breakdown.occasionIds.discouraged.length, true)}
+            danger
+            detail={`${names(breakdown.occasionIds.discouraged)}.`}
+          />
+        )}
+        {breakdown.flatteringIds.length > 0 && breakdown.undertone && (
+          <Factor
+            label="Tu subtono"
+            value={points(10 * SCORE_ADJUSTMENTS.undertone, true)}
+            detail={`${names(breakdown.flatteringIds)}: un color que le va a tu subtono ${UNDERTONE_INFO[breakdown.undertone].label.toLowerCase()}, cerca de la cara.`}
+          />
+        )}
       </dl>
 
       {breakdown.recentIds.length > 0 && (
         <p className="flex gap-2 text-xs text-muted">
           <RotateCcw aria-hidden className="mt-0.5 size-3.5 shrink-0" />
           <span>
-            Usaste {names(breakdown.recentIds)} en los últimos 3 días. No le baja a la calificación, pero La Cabina
-            prefiere rotar tu ropa al proponerte outfits.
+            Usaste {names(breakdown.recentIds)} en los últimos 3 días. No le baja a la calificación; si dos outfits
+            quedan casi iguales, La Cabina prefiere el que rota tu ropa.
           </span>
         </p>
       )}
@@ -167,14 +214,16 @@ export function RulesCheck({
   today,
   formality,
   season,
+  occasion = null,
 }: {
   items: OutfitItems;
   byId: ReadonlyMap<string, Garment>;
   today: string;
   formality: Formality | null;
   season: Season | null;
+  occasion?: Occasion | null;
 }) {
-  const { target, check } = useRulesCheck(items, byId, formality, season, today);
+  const { target, check } = useRulesCheck(items, byId, formality, season, today, occasion);
   if (!check) {
     return <p className="border border-dashed border-line p-4 text-sm text-muted">Para calificarlo necesita una prenda de arriba y una de abajo, o una pieza.</p>;
   }
@@ -190,6 +239,7 @@ export function RulesCheck({
           <p className="mt-0.5 text-[11px] uppercase opacity-75">
             Para {FORMALITY_LABELS[target]}
             {season ? ` · ${SEASON_LABELS[season]}` : ""}
+            {occasion ? ` · ${OCCASION_LABELS[occasion]}` : ""}
           </p>
         </div>
         <p className="relative shrink-0 text-right">

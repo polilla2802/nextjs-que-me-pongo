@@ -295,7 +295,7 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
                 </div>
               </fieldset>
 
-              <RulesCheck items={draft.items} byId={byId} today={today} formality={draft.formality} season={draft.season} />
+              <RulesCheck items={draft.items} byId={byId} today={today} formality={draft.formality} season={draft.season} occasion={outfit.occasion} />
 
               {itemsChanged && records.length > 0 && (
                 <p className="text-xs text-muted">Tus fotos del probador no se borran, pero quedarán marcadas como desactualizadas.</p>
