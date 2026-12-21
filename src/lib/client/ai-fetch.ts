@@ -1,3 +1,4 @@
+import type { DeclutterRequest, DeclutterResponse } from "@/lib/schemas/declutter";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 import type {
   ApiErrorBody,
@@ -109,6 +110,11 @@ export function requestGarmentReview(body: GarmentReviewRequest, signal?: AbortS
 /** Qué comprar en SHEIN: prendas con talla, precio estimado y búsqueda (Claude Sonnet con las fichas del clóset). */
 export function requestShopping(body: ShoppingRequest, signal?: AbortSignal): Promise<ShoppingResponse> {
   return postAi<ShoppingResponse>("/api/ai/shopping", body, { signal });
+}
+
+/** Depurar el clóset: el estilista revisa las candidatas de las reglas y propone reemplazos. */
+export function requestDeclutter(body: DeclutterRequest, signal?: AbortSignal): Promise<DeclutterResponse> {
+  return postAi<DeclutterResponse>("/api/ai/declutter", body, { signal });
 }
 
 export function describeAiError(error: unknown): string {

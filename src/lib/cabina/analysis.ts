@@ -259,6 +259,10 @@ export function describeCondition(breakdown: ScoreBreakdown, names: NamesOf): st
     const many = breakdown.wornOutIds.length > 1;
     return `${capitalize(names(breakdown.wornOutIds))} ${many ? "están gastadas" : "está gastada"}${breakdown.dressy ? ": para algo arreglado se nota mucho." : "."}`;
   }
+  if (breakdown.flawedIds.length) {
+    const many = breakdown.flawedIds.length > 1;
+    return `${capitalize(names(breakdown.flawedIds))} ${many ? "tienen" : "tiene"} detalles que se notan${breakdown.dressy ? ": en algo arreglado restan un poco." : "."}`;
+  }
   return breakdown.parts.condition === 1 ? "Todo está como nuevo." : "En buen estado (cuenta la prenda más usada).";
 }
 
@@ -335,6 +339,12 @@ export function outfitTips(
     const many = breakdown.wornOutIds.length > 1;
     tips.push(
       `${capitalize(namesOf(breakdown.wornOutIds))} ${many ? "se ven gastadas" : "se ve gastada"}: para ${occasionLabel ?? FORMALITY_LABELS[context.formality].toLowerCase()} usa ${many ? "unas" : "una"} en mejor estado (cada una resta ${pointsText(10 * SCORE_ADJUSTMENTS.wornOut)}).`,
+    );
+  }
+  if (breakdown.dressy && breakdown.flawedIds.length) {
+    const many = breakdown.flawedIds.length > 1;
+    tips.push(
+      `${capitalize(namesOf(breakdown.flawedIds))} ${many ? "tienen" : "tiene"} detalles que se notan: para ${occasionLabel ?? FORMALITY_LABELS[context.formality].toLowerCase()}, una en mejor estado le subiría.`,
     );
   }
   if (!breakdown.hasShoes) tips.push(`Agrega calzado: sube ${pointsText(missingPoints(check, "shoes"))}.`);

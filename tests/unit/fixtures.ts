@@ -34,8 +34,10 @@ export function makeGarment(overrides: Partial<Garment> & { type?: GarmentType }
     createdAt: new Date(2026, 10, 1, 12),
     updatedAt: null,
     condition: null,
+    conditionScore: null,
     analysis: null,
     laundrySince: null,
+    retired: null,
     ...overrides,
   };
 }

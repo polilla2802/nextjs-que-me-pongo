@@ -24,6 +24,7 @@ export function toAiCatalogItem(garment: Garment): AiCatalogItem {
     styles: garment.styles.slice(0, 3),
     description: garment.description.slice(0, 300),
     condition: garment.condition,
+    conditionScore: garment.conditionScore,
     favorite: garment.favorite,
     timesWorn: timesWorn(garment),
     lastWorn: lastWornDate(garment),

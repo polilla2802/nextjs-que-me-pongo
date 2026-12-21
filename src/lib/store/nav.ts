@@ -22,13 +22,14 @@ export const CATEGORY_NAV: ReadonlyArray<NavLink> = [
   { label: "Casual", href: "/closet?formalidad=casual" },
 ];
 
-export type AppSection = "closet" | "cabina" | "outfits" | "shein" | "perfil";
+export type AppSection = "closet" | "cabina" | "outfits" | "depurar" | "shein" | "perfil";
 
 /** Secciones de la app: barra inferior en celular y tablet, pestañas del header en escritorio. */
 export const APP_NAV: ReadonlyArray<{ section: AppSection; label: string; href: string }> = [
   { section: "closet", label: "Clóset", href: "/closet" },
   { section: "cabina", label: "Cabina", href: "/cabina" },
   { section: "outfits", label: "Outfits", href: "/outfits" },
+  { section: "depurar", label: "Depurar", href: "/depurar" },
   { section: "shein", label: "SHEIN", href: "/shein" },
   { section: "perfil", label: "Perfil", href: "/perfil" },
 ];

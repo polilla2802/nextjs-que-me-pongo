@@ -32,6 +32,7 @@ function entry(type: GarmentType, overrides: Partial<AiCatalogItem> = {}): Catal
     styles: [],
     description: "",
     condition: null,
+    conditionScore: null,
     favorite: false,
     timesWorn: 0,
     lastWorn: null,

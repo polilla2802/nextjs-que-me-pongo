@@ -8,7 +8,6 @@ import {
   COLOR_FAMILY_INFO,
   FIT_PREFERENCE_LABELS,
   FORMALITY_LABELS,
-  GARMENT_CONDITION_INFO,
   GARMENT_TYPE_NAMES,
   OCCASION_LABELS,
   SEASON_LABELS,
@@ -17,6 +16,7 @@ import {
   UNDERTONE_INFO,
   type GarmentCategory,
 } from "@/lib/schemas/enums";
+import { formatCondition } from "@/lib/schemas/condition";
 import { GARMENT_FIT_LABELS, PATTERN_LABELS, PRINT_PLACEMENT_LABELS } from "@/lib/schemas/garment";
 import { describeOccasionRules } from "@/lib/cabina/outfit-rules";
 import { describeWeatherCode, rainChanceOf } from "@/lib/weather";
@@ -135,7 +135,7 @@ export function formatCatalogLine({ alias, item, category }: CatalogEntry): stri
     item.material ? clip(item.material, 30).toLowerCase() : null,
     item.occasions.length ? `para ${item.occasions.map((occasion) => OCCASION_LABELS[occasion].toLowerCase()).join(", ")}` : null,
     item.styles.length ? item.styles.map((style) => STYLE_LABELS[style].toLowerCase()).join(", ") : null,
-    item.condition ? `estado ${GARMENT_CONDITION_INFO[item.condition].label.toLowerCase()}` : null,
+    formatCondition(item) ? `estado ${formatCondition(item)!.toLowerCase()}` : null,
     usage,
     item.description ? clip(item.description, 120) : null,
   ]

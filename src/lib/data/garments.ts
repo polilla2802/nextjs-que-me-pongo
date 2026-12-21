@@ -18,7 +18,14 @@ import { getDb } from "@/lib/firebase/client";
 import { GARMENT_TYPES } from "@/lib/schemas/enums";
 import { deleteSharesFor } from "./shares";
 import { deletePaths, newFileId, uploadJpeg } from "./storage";
-import { MAX_GARMENT_PHOTOS, type Garment, type GarmentFields, type GarmentPhoto, type PhotoView } from "@/lib/schemas/garment";
+import {
+  MAX_GARMENT_PHOTOS,
+  type Garment,
+  type GarmentFields,
+  type GarmentPhoto,
+  type GarmentRetirement,
+  type PhotoView,
+} from "@/lib/schemas/garment";
 import type { GarmentReview } from "@/lib/schemas/garment-review";
 
 export function garmentsCol(uid: string): CollectionReference {
@@ -143,8 +150,14 @@ export async function setGarmentFavorite(uid: string, id: string, favorite: bool
   await updateDoc(garmentRef(uid, id), { favorite, updatedAt: serverTimestamp() });
 }
 
+/** Sacarla del archivo también deshace la depuración (vuelve al clóset). */
 export async function setGarmentArchived(uid: string, id: string, archived: boolean): Promise<void> {
-  await updateDoc(garmentRef(uid, id), { archived, updatedAt: serverTimestamp() });
+  await updateDoc(garmentRef(uid, id), { archived, ...(archived ? {} : { retired: null }), updatedAt: serverTimestamp() });
+}
+
+/** Depura una prenda (sale del clóset hacia donar, regalar, vender o reciclar) o, con null, la regresa al clóset. */
+export async function setGarmentRetired(uid: string, id: string, retired: GarmentRetirement | null): Promise<void> {
+  await updateDoc(garmentRef(uid, id), { retired, archived: retired != null, updatedAt: serverTimestamp() });
 }
 
 /** «A la lavandería» (con la fecha de hoy) o «Ya está limpia» (null). */

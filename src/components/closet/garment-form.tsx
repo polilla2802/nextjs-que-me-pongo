@@ -2,8 +2,10 @@
 
 import { X } from "lucide-react";
 import { ChoiceChips } from "@/components/ui/choice-chips";
+import { cn } from "@/components/ui/cn";
 import { ColorSwatches } from "@/components/ui/color-swatches";
 import { Field, INPUT, NumberField, SelectField, TextField } from "@/components/ui/field";
+import { CONDITION_DEFAULT_SCORE, CONDITION_SCORES, describeConditionScore } from "@/lib/schemas/condition";
 import {
   COLOR_FAMILIES,
   FORMALITIES,
@@ -146,6 +148,8 @@ export function GarmentForm({ values, onChange, errors }: Props) {
         allowClear
       />
 
+      <ConditionScorePicker value={values.conditionScore} onChange={(conditionScore) => onChange({ conditionScore })} error={errors.conditionScore} />
+
       <div className="flex flex-col gap-3">
         <ColorSwatches
           legend="Colores"
@@ -263,5 +267,59 @@ export function GarmentForm({ values, onChange, errors }: Props) {
         maxLength={280}
       />
     </div>
+  );
+}
+
+/**
+ * Calificación del estado del 1 al 10 (opcional): afina el estado general y, si la pones, es la que cuenta para las
+ * calificaciones y la depuración. Toca el número elegido otra vez para quitarla.
+ */
+function ConditionScorePicker({
+  value,
+  onChange,
+  error,
+}: {
+  value: number | undefined;
+  onChange: (value: number | undefined) => void;
+  error?: string;
+}) {
+  const defaults = Object.entries(CONDITION_DEFAULT_SCORE)
+    .map(([condition, score]) => `${GARMENT_CONDITION_INFO[condition as keyof typeof CONDITION_DEFAULT_SCORE].label.toLowerCase()} = ${score}`)
+    .join(", ");
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-sm font-semibold">
+        Calificación del estado<span className="ml-1 font-normal text-muted">(opcional, del 1 al 10)</span>
+      </legend>
+      <div role="radiogroup" aria-label="Calificación del estado, del 1 al 10" className="grid grid-cols-10 gap-1">
+        {CONDITION_SCORES.map((score) => {
+          const active = value === score;
+          return (
+            <button
+              key={score}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={`${score}: ${describeConditionScore(score)}`}
+              title={describeConditionScore(score)}
+              onClick={() => onChange(active ? undefined : score)}
+              className={cn(
+                "h-9 border text-sm font-semibold tabular-nums transition-colors",
+                active ? "border-ink bg-ink text-paper" : "border-line bg-paper hover:border-ink",
+                !active && score <= 4 && "text-danger",
+              )}
+            >
+              {score}
+            </button>
+          );
+        })}
+      </div>
+      <p className={cn("text-xs", error ? "text-danger" : "text-muted")}>
+        {error ??
+          (value != null
+            ? `${value}/10: ${describeConditionScore(value).toLowerCase()}. Esta calificación manda sobre el estado de arriba. Tócala otra vez para quitarla.`
+            : `Para afinar el estado: 1 muy gastada, 10 impecable. Sin calificación cuenta el estado de arriba (${defaults}). 4 o menos cuenta como gastada.`)}
+      </p>
+    </fieldset>
   );
 }

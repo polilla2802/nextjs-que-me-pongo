@@ -21,6 +21,7 @@ import {
   type Season,
   type Style,
 } from "./enums";
+import { CONDITION_SCORE_MAX, CONDITION_SCORE_MIN } from "./condition";
 import { storedGarmentReviewSchema, type GarmentReview } from "./garment-review";
 import type { Profile } from "./profile";
 
@@ -57,6 +58,19 @@ export const PHOTO_VIEW_LABELS: Readonly<Record<PhotoView, string>> = {
   doblada: "Doblada",
   puesta: "Puesta",
 };
+
+/** A dónde va una prenda que sale del clóset en la depuración. */
+export const RETIRE_DESTINATIONS = ["donar", "regalar", "vender", "reciclar"] as const;
+export type RetireDestination = (typeof RETIRE_DESTINATIONS)[number];
+export const RETIRE_DESTINATION_INFO: Readonly<Record<RetireDestination, { label: string; done: string; hint: string }>> = {
+  donar: { label: "Donar", done: "Para donar", hint: "En buen estado, para alguien que la necesite" },
+  regalar: { label: "Regalar", done: "Para regalar", hint: "A alguien que conozcas y le quede" },
+  vender: { label: "Vender", done: "Para vender", hint: "Casi nueva o de marca: recupera algo" },
+  reciclar: { label: "Reciclar", done: "Para reciclar", hint: "Muy gastada: a reciclaje textil o trapo" },
+};
+
+/** Una prenda depurada: a dónde va y desde qué día (AAAA-MM-DD). Se puede deshacer. */
+export type GarmentRetirement = { destination: RetireDestination; date: string };
 
 /**
  * Fotos por prenda (galería, como en la tienda). La galería es solo para la persona:
@@ -140,6 +154,8 @@ export type GarmentFormValues = {
   printPlacement: PrintPlacement;
   /** Estado de la prenda: lo elige la persona (la IA no lo llena). */
   condition: GarmentCondition | undefined;
+  /** Calificación del estado del 1 al 10, a mano (opcional): si está, manda sobre `condition`. */
+  conditionScore: number | undefined;
 };
 
 /** "m" → "M", "27 mx" → "27 MX"; sin comas para que no rompan los filtros de la URL. */
@@ -191,6 +207,13 @@ export const garmentFormSchema = z.object({
     .enum(GARMENT_CONDITIONS)
     .optional()
     .transform((condition) => condition ?? null),
+  conditionScore: z
+    .number()
+    .int("Elige un número entero")
+    .min(CONDITION_SCORE_MIN, `Del ${CONDITION_SCORE_MIN} al ${CONDITION_SCORE_MAX}`)
+    .max(CONDITION_SCORE_MAX, `Del ${CONDITION_SCORE_MIN} al ${CONDITION_SCORE_MAX}`)
+    .optional()
+    .transform((score) => score ?? null),
 });
 /** Campos editables tal como se guardan. */
 export type GarmentFields = z.output<typeof garmentFormSchema>;
@@ -231,6 +254,7 @@ export function emptyFormValues(size = ""): GarmentFormValues {
     description: "",
     printPlacement: "ninguno",
     condition: undefined,
+    conditionScore: undefined,
   };
 }
 
@@ -254,6 +278,7 @@ export function formValuesFromTags(tags: GarmentTags, size = ""): GarmentFormVal
     printPlacement: tags.printPlacement,
     // El estado lo marca la persona: la foto no dice si la prenda ya está gastada.
     condition: undefined,
+    conditionScore: undefined,
   };
 }
 
@@ -290,6 +315,11 @@ export type Garment = GarmentFields & {
    * ni la saca sola. Mientras tanto, La Cabina y el estilista no la usan en sus outfits.
    */
   laundrySince: string | null;
+  /**
+   * Si salió del clóset en la depuración (donar, regalar, vender o reciclar). Una prenda depurada también está
+   * archivada: no aparece en el clóset, La Cabina ni los outfits nuevos. null si sigue en el clóset.
+   */
+  retired: GarmentRetirement | null;
 };
 
 export function formValuesFromGarment(garment: Garment): GarmentFormValues {
@@ -311,6 +341,7 @@ export function formValuesFromGarment(garment: Garment): GarmentFormValues {
     description: garment.description,
     printPlacement: garment.printPlacement,
     condition: garment.condition ?? undefined,
+    conditionScore: garment.conditionScore ?? undefined,
   };
 }
 
@@ -358,6 +389,7 @@ const storedGarmentSchema = z.object({
   description: z.string().catch(""),
   printPlacement: z.enum(PRINT_PLACEMENTS).catch("ninguno"),
   condition: z.enum(GARMENT_CONDITIONS).nullable().catch(null),
+  conditionScore: z.number().int().min(CONDITION_SCORE_MIN).max(CONDITION_SCORE_MAX).nullable().catch(null),
   analysis: storedGarmentReviewSchema.nullable().catch(null),
   photos: z
     .array(z.unknown())
@@ -376,6 +408,10 @@ const storedGarmentSchema = z.object({
   archived: z.boolean().catch(false),
   // Las prendas de antes de la lavandería no traen el campo: están limpias.
   laundrySince: z.string().regex(DATE_KEY_PATTERN).nullable().catch(null),
+  retired: z
+    .object({ destination: z.enum(RETIRE_DESTINATIONS), date: z.string().regex(DATE_KEY_PATTERN) })
+    .nullable()
+    .catch(null),
   wornDates: z
     .array(z.unknown())
     .catch([])

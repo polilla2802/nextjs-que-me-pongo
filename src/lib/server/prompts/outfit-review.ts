@@ -77,6 +77,7 @@ export function formatReviewRequest(
     breakdown.favoriteIds.length ? `- En sus colores favoritos: ${names(breakdown.favoriteIds)}` : null,
     breakdown.avoidedIds.length ? `- Con colores que evita: ${names(breakdown.avoidedIds)}` : null,
     breakdown.dressy && breakdown.wornOutIds.length ? `- Gastadas para algo arreglado (−2 cada una): ${names(breakdown.wornOutIds)}` : null,
+    breakdown.dressy && breakdown.flawedIds.length ? `- Con detalles para algo arreglado (−0.8 cada una): ${names(breakdown.flawedIds)}` : null,
     breakdown.occasionIds.discouraged.length ? `- No lucen para la ocasión (−1 cada una): ${names(breakdown.occasionIds.discouraged)}` : null,
     breakdown.flatteringIds.length ? `- Cerca de la cara, en un color que favorece su subtono: ${names(breakdown.flatteringIds)}` : null,
     `- Rango permitido para tu calificación: de ${decimal(rules.range.min)} a ${decimal(rules.range.max)}`,

@@ -1,5 +1,6 @@
 import type { AiProfile } from "@/lib/schemas/api";
 import type { ColorFamily, GarmentCategory, GarmentCondition } from "@/lib/schemas/enums";
+import { conditionScoreOf } from "@/lib/schemas/condition";
 import { accentColor, FORMALITY_RANK, isQuietPattern, pairHarmony, type RuleEntry } from "./outfit-rules";
 
 /**
@@ -24,7 +25,11 @@ export const GARMENT_PARTNERS: Readonly<Record<GarmentCategory, { base: GarmentC
 
 /** Puntos por cuántas compañeras de base tiene en el clóset: 0, 1, 2, 3, 4 y 5 o más. */
 const COMBO_POINTS = [0, 1.5, 2.5, 3, 3.5, 4] as const;
-const CONDITION_POINTS: Readonly<Record<GarmentCondition, number>> = { nueva: 1.5, usada: 1.2, vieja: 0.4 };
+/**
+ * Puntos por la calificación del estado (índice = calificación del 1 al 10). Coinciden con los de antes para cada
+ * estado general: nueva (10) 1.5, usada (8) 1.2 y vieja (4) 0.4.
+ */
+const CONDITION_POINTS = [0, 0, 0.1, 0.25, 0.4, 0.6, 0.85, 1.05, 1.2, 1.35, 1.5] as const;
 /** Sin estado marcado se toma como una prenda en buen estado promedio. */
 const NO_CONDITION_POINTS = 1;
 
@@ -65,6 +70,8 @@ export type GarmentCheck = {
   quietPattern: boolean;
   allYear: boolean;
   condition: GarmentCondition | null;
+  /** La calificación del estado que contó (1 a 10): la manual o la del estado general; null si no tiene. */
+  conditionScore: number | null;
 };
 
 /** Califica una prenda con las reglas de moda frente al resto de su clóset y los colores de la persona. */
@@ -96,13 +103,14 @@ export function scoreGarment(
   const seasons = target.item.seasons;
   const allYear = seasons.length === 0 || (seasons.includes("invierno") && seasons.includes("verano"));
   const condition = target.item.condition;
+  const conditionScore = conditionScoreOf(target.item);
 
   const parts = {
     combos: COMBO_POINTS[Math.min(baseMatches, COMBO_POINTS.length - 1)],
     color,
     pattern: quietPattern ? 1 : 0.5,
     season: allYear ? 1 : 0.6,
-    condition: condition ? CONDITION_POINTS[condition] : NO_CONDITION_POINTS,
+    condition: conditionScore != null ? CONDITION_POINTS[conditionScore] : NO_CONDITION_POINTS,
   };
   const total = parts.combos + parts.color + parts.pattern + parts.season + parts.condition;
   return {
@@ -116,5 +124,6 @@ export function scoreGarment(
     quietPattern,
     allYear,
     condition,
+    conditionScore,
   };
 }

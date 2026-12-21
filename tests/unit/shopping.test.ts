@@ -32,6 +32,7 @@ function item(id: string, type: AiCatalogItem["type"], name = `Prenda ${id}`): A
     styles: [],
     description: "",
     condition: null,
+    conditionScore: null,
     favorite: false,
     timesWorn: 0,
     lastWorn: null,

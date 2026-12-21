@@ -9,7 +9,7 @@ import { currentGarmentReview } from "@/lib/cabina/analysis";
 import { inLaundry } from "@/lib/closet/laundry";
 import { costPerUse, describeTimesWorn, isNewGarment, isUnused } from "@/lib/closet/stats";
 import { formatMXN } from "@/lib/format";
-import type { Garment } from "@/lib/schemas/garment";
+import { RETIRE_DESTINATION_INFO, type Garment } from "@/lib/schemas/garment";
 import { GarmentPhoto } from "./garment-photo";
 
 type Props = {
@@ -88,7 +88,9 @@ export function GarmentCard({ garment, today, isTopWorn, inTray, onToggleTray, o
             <span className="bg-ink px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-paper">Nueva</span>
           )}
           {garment.archived && (
-            <span className="bg-paper px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">Archivada</span>
+            <span className="bg-paper px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
+              {garment.retired ? `Depurada · ${RETIRE_DESTINATION_INFO[garment.retired.destination].done}` : "Archivada"}
+            </span>
           )}
           {inLaundry(garment) && (
             <span className="flex items-center gap-1 bg-laundry px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-paper">

@@ -46,6 +46,7 @@ import { useGarments } from "@/lib/data/garments-context";
 import { describeDaysAgo, formatShortDate } from "@/lib/dates";
 import { useCurrentUser } from "@/lib/firebase/auth-context";
 import { formatMXN, pluralize } from "@/lib/format";
+import { formatCondition } from "@/lib/schemas/condition";
 import {
   COLOR_FAMILY_INFO,
   FORMALITY_LABELS,
@@ -65,6 +66,7 @@ import {
   PATTERN_LABELS,
   PHOTO_VIEW_LABELS,
   PRINT_PLACEMENT_LABELS,
+  RETIRE_DESTINATION_INFO,
   type Garment,
   type GarmentFormValues,
   type PhotoView,
@@ -302,7 +304,9 @@ function GarmentDetailView({ garment, byId, onDeleting }: DetailProps) {
                   <span className="bg-ink px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-paper">Nueva</span>
                 )}
                 {garment.archived && (
-                  <span className="bg-paper px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-muted">Archivada</span>
+                  <span className="bg-paper px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-muted">
+                    {garment.retired ? `Depurada · ${RETIRE_DESTINATION_INFO[garment.retired.destination].done}` : "Archivada"}
+                  </span>
                 )}
               </div>
             }
@@ -480,10 +484,12 @@ function GarmentDetailView({ garment, byId, onDeleting }: DetailProps) {
                 {garment.seasons.length ? garment.seasons.map((season) => SEASON_LABELS[season]).join(" y ") : "Todo el año"}
               </Row>
               <Row label="Estado">
-                {garment.condition ? (
+                {garment.condition || garment.conditionScore != null ? (
                   <>
-                    {GARMENT_CONDITION_INFO[garment.condition].label}
-                    <span className="text-muted"> · {GARMENT_CONDITION_INFO[garment.condition].hint.toLowerCase()}</span>
+                    {formatCondition(garment)}
+                    {garment.condition && garment.conditionScore == null && (
+                      <span className="text-muted"> · {GARMENT_CONDITION_INFO[garment.condition].hint.toLowerCase()}</span>
+                    )}
                   </>
                 ) : (
                   <span className="text-muted">Sin registrar (márcalo en Editar)</span>
@@ -547,7 +553,7 @@ function GarmentDetailView({ garment, byId, onDeleting }: DetailProps) {
                 className="flex items-center gap-1.5 font-semibold hover:underline disabled:opacity-40"
               >
                 {garment.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
-                {garment.archived ? "Sacar del archivo" : "Archivar"}
+                {garment.archived ? (garment.retired ? "Regresar al clóset" : "Sacar del archivo") : "Archivar"}
               </button>
               <button
                 type="button"

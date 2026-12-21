@@ -7,6 +7,7 @@ describe("activeSection", () => {
     expect(activeSection("/outfits/abc123")).toBe("outfits");
     expect(activeSection("/closet/nueva")).toBe("closet");
     expect(activeSection("/perfil")).toBe("perfil");
+    expect(activeSection("/depurar")).toBe("depurar");
   });
 
   it("no confunde rutas que solo empiezan igual ni marca páginas que no son sección", () => {

@@ -75,6 +75,8 @@ export const aiCatalogItemSchema = z.object({
   description: z.string().max(300),
   /** Estado que marcó la persona (nueva, usada o vieja); null si no lo ha marcado. */
   condition: z.enum(GARMENT_CONDITIONS).nullable().catch(null),
+  /** Calificación del estado del 1 al 10 que puso la persona; null si no la puso (entonces cuenta `condition`). */
+  conditionScore: z.number().int().min(1).max(10).nullable().catch(null),
   favorite: z.boolean(),
   timesWorn: z.number().int().min(0),
   lastWorn: z.string().regex(DATE_KEY_PATTERN).nullable(),

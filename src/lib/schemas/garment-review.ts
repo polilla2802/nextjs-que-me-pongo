@@ -118,6 +118,8 @@ export function garmentFingerprint(item: AiCatalogItem): string {
       sorted(item.styles),
       item.description,
       item.condition,
+      // Solo si la tiene: así los análisis de antes de la calificación siguen vigentes.
+      ...(item.conditionScore != null ? [item.conditionScore] : []),
     ]),
   );
 }

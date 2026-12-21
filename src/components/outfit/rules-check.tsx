@@ -160,6 +160,14 @@ export function RulesBreakdown({
             detail={`${names(breakdown.wornOutIds)}: en algo arreglado una prenda vieja se nota mucho.`}
           />
         )}
+        {breakdown.dressy && breakdown.flawedIds.length > 0 && (
+          <Factor
+            label="Con detalles para la ocasión"
+            value={points(-10 * SCORE_ADJUSTMENTS.flawed * breakdown.flawedIds.length, true)}
+            danger
+            detail={`${names(breakdown.flawedIds)}: su estado (5 o 6 de 10) se nota en algo arreglado.`}
+          />
+        )}
         {breakdown.occasionIds.discouraged.length > 0 && (
           <Factor
             label="No luce para la ocasión"

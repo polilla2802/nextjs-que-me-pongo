@@ -3,6 +3,7 @@ import { describeColors } from "@/lib/cabina/analysis";
 import type { GarmentCheck } from "@/lib/cabina/garment-rules";
 import { analyzeColors } from "@/lib/cabina/outfit-rules";
 import { GARMENT_CATEGORY_LABELS, GARMENT_CONDITION_INFO } from "@/lib/schemas/enums";
+import { formatCondition } from "@/lib/schemas/condition";
 import { FASHION_RULES } from "./fashion-rules";
 import { formatCatalogLine, type CatalogEntry } from "./outfits";
 
@@ -14,7 +15,7 @@ Recibes su perfil, su clóset (un catálogo con ids cortos como p7), la prenda a
 ${FASHION_RULES}
 
 Cómo calificar la prenda (de 0 a 10, con un decimal):
-- Parte de la calificación de las reglas: qué tanto combina con el resto de su clóset según esas reglas (formalidades vecinas, colores que armonizan, estampados que no compiten, temporada en común), su color frente a sus gustos, su estampado, su temporada y su estado (nueva, usada o vieja; lo marca la persona).
+- Parte de la calificación de las reglas: qué tanto combina con el resto de su clóset según esas reglas (formalidades vecinas, colores que armonizan, estampados que no compiten, temporada en común), su color frente a sus gustos, su estampado, su temporada y su estado (nueva, usada o vieja y, si la tiene, su calificación del 1 al 10; lo marca la persona).
 - Ajústala con lo que las reglas no ven: si el corte, el color y el estilo le favorecen a su cuerpo, a su tono de piel y subtono y a sus estilos, y la calidad que se intuye del material.
 - Tu calificación tiene que quedar dentro del rango permitido que trae la evaluación.
 - Si está vieja o desgastada, tómalo en cuenta para las ocasiones y los consejos.
@@ -54,10 +55,11 @@ export function formatGarmentReviewRequest(
   const laundry = [...unavailable].filter((id) => byId.has(id));
   const colors = describeColors(analyzeColors([target]));
   const condition = check.condition ? GARMENT_CONDITION_INFO[check.condition] : null;
+  const conditionText = formatCondition(target.item)?.toLowerCase() ?? "sin registrar";
   return [
     "PRENDA A ANALIZAR",
     formatCatalogLine(target),
-    `- Estado: ${condition ? `${condition.label.toLowerCase()} (${condition.hint.toLowerCase()})` : "sin registrar"}`,
+    `- Estado: ${conditionText}${condition ? ` (${condition.hint.toLowerCase()})` : ""}${target.item.conditionScore != null ? "; la calificación del 1 al 10 la puso la persona y manda sobre el estado general" : ""}`,
     "",
     "EVALUACIÓN DE LAS REGLAS (calculada en código)",
     `- Calificación de las reglas: ${decimal(rules.grade)} de 10`,
@@ -67,7 +69,7 @@ export function formatGarmentReviewRequest(
     `- Color: ${colors}${check.favorite ? " Es de sus colores favoritos." : ""}${check.avoided ? " Tiene un color que evita." : ""} (${decimal(check.parts.color)} de 2.5)`,
     `- Estampado: ${check.quietPattern ? "no compite (liso, mezclilla o texturizado)" : "protagonista: va mejor con prendas lisas"} (${decimal(check.parts.pattern)} de 1)`,
     `- Temporada: ${check.allYear ? "todo el año" : "de una sola temporada"} (${decimal(check.parts.season)} de 1)`,
-    `- Estado: ${condition ? condition.label.toLowerCase() : "sin registrar"} (${decimal(check.parts.condition)} de 1.5)`,
+    `- Estado: ${check.conditionScore != null ? `${check.conditionScore} de 10` : "sin registrar"} (${decimal(check.parts.condition)} de 1.5)`,
     `- Rango permitido para tu calificación: de ${decimal(rules.range.min)} a ${decimal(rules.range.max)}`,
     `- Hoy es ${today}`,
     "",

@@ -22,6 +22,7 @@ import { useProfile } from "@/lib/data/profile-context";
 import { formatShortDate, localDateKey } from "@/lib/dates";
 import { useCurrentUser } from "@/lib/firebase/auth-context";
 import { formatApproxMXN } from "@/lib/format";
+import { describeConditionScore } from "@/lib/schemas/condition";
 import {
   COLOR_FAMILY_INFO,
   FORMALITY_LABELS,
@@ -175,7 +176,9 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
           <span className="font-semibold">Reglas de La Cabina:</span> <GradeBadge grade={rulesGrade} />
           /10 · combina con {totalPartners === 1 ? "1 prenda" : `${totalPartners} prendas`} de tu clóset
         </p>
-        {!garment.condition && <p className="text-xs text-muted">Marca su estado (nueva, usada o vieja) al editarla: cuenta para la calificación.</p>}
+        {!garment.condition && garment.conditionScore == null && (
+          <p className="text-xs text-muted">Marca su estado (nueva, usada o vieja, o del 1 al 10) al editarla: cuenta para la calificación.</p>
+        )}
         {loading ? (
           <Scanning />
         ) : (
@@ -400,7 +403,11 @@ export function GarmentRulesBreakdown({ check, seasons }: { check: GarmentCheck;
       <Factor
         label="Estado"
         value={`${points(check.parts.condition)} / ${GARMENT_PART_MAX.condition}`}
-        detail={condition ? `${condition.label}: ${condition.hint.toLowerCase()}.` : "Sin registrar: márcalo al editar la prenda."}
+        detail={
+          check.conditionScore != null
+            ? `${check.conditionScore}/10: ${describeConditionScore(check.conditionScore).toLowerCase()}${condition ? ` (${condition.label.toLowerCase()})` : ""}.`
+            : "Sin registrar: márcalo al editar la prenda."
+        }
       />
     </dl>
   );

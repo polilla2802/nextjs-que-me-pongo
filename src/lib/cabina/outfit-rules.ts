@@ -11,6 +11,7 @@ import {
   type Occasion,
 } from "@/lib/schemas/enums";
 import type { Pattern } from "@/lib/schemas/garment";
+import { conditionScoreOf, isFlawed, isWornOut } from "@/lib/schemas/condition";
 import { outfitGarmentIds, type OutfitItems } from "@/lib/schemas/outfit";
 import { rainChanceOf } from "@/lib/weather";
 
@@ -294,8 +295,10 @@ export const SCORE_ADJUSTMENTS = {
   favorite: 0.05,
   /** Por prenda en un color que evita. */
   avoided: 0.15,
-  /** Por prenda vieja en una ocasión arreglada o un look formal: se nota mucho. */
+  /** Por prenda gastada (4/10 o menos, o "vieja") en una ocasión arreglada o un look formal: se nota mucho. */
   wornOut: 0.2,
+  /** Por prenda con detalles (5 o 6/10) en una ocasión arreglada o un look formal. */
+  flawed: 0.08,
   /** Por prenda que no luce para la ocasión (una sudadera en una cita). */
   discouraged: 0.1,
   /** Una vez, si lo que va cerca de la cara favorece su subtono. */
@@ -330,8 +333,10 @@ export type ScoreBreakdown = {
   /** Prendas etiquetadas para la ocasión, sin etiquetas de ocasión, para otras ocasiones y que no lucen para esta. */
   occasionIds: { match: string[]; untagged: string[]; other: string[]; discouraged: string[]; banned: string[] };
   interest: { kind: InterestKind; contrast: number };
-  /** Prendas viejas y si la ocasión o la formalidad es arreglada (entonces cada prenda vieja resta aparte). */
+  /** Prendas gastadas (4/10 o menos, o "vieja") y si la ocasión o la formalidad es arreglada (entonces restan aparte). */
   wornOutIds: string[];
+  /** Prendas con detalles (5 o 6/10): en algo arreglado restan un poco. */
+  flawedIds: string[];
   dressy: boolean;
   proportion: ProportionKind | null;
   /** Prendas con un color que la persona evita o con uno de sus favoritos. */
@@ -358,18 +363,18 @@ export type RuleCheck = {
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
-/** Estado de una prenda (0 a 1). En algo arreglado, además, cada prenda vieja resta aparte (`SCORE_ADJUSTMENTS.wornOut`). */
+/**
+ * Estado de una prenda (0 a 1) según su calificación del 1 al 10 (la manual o la del estado general; el índice es la
+ * calificación). Coincide con lo de antes para cada estado general: nueva (10) 1, usada (8) 0.9 y vieja (4) 0.5.
+ * En algo arreglado, además, cada prenda gastada o con detalles resta aparte (`SCORE_ADJUSTMENTS`).
+ */
+const CONDITION_VALUES = [0, 0.1, 0.2, 0.35, 0.5, 0.65, 0.75, 0.85, 0.9, 0.95, 1] as const;
+/** Sin estado registrado se toma como una prenda en buen estado promedio. */
+const NO_CONDITION_VALUE = 0.85;
+
 function conditionValue(item: AiCatalogItem): number {
-  switch (item.condition) {
-    case "nueva":
-      return 1;
-    case "usada":
-      return 0.9;
-    case "vieja":
-      return 0.5;
-    default:
-      return 0.85;
-  }
+  const score = conditionScoreOf(item);
+  return score == null ? NO_CONDITION_VALUE : CONDITION_VALUES[score];
 }
 
 function occasionPart(clothes: ReadonlyArray<RuleEntry>, occasion: Occasion | null): { value: number | null; ids: ScoreBreakdown["occasionIds"] } {
@@ -524,11 +529,12 @@ export function scoreOutfit(items: OutfitItems, byId: ReadonlyMap<string, RuleEn
         .filter((entry): entry is RuleEntry => entry != null && entry.item.colorFamilies[0] != null && flattering.has(entry.item.colorFamilies[0]))
         .map((entry) => entry.item.id)
     : [];
-  const wornOutIds = clothes.filter((entry) => entry.item.condition === "vieja").map((entry) => entry.item.id);
+  const wornOutIds = clothes.filter((entry) => isWornOut(entry.item)).map((entry) => entry.item.id);
+  const flawedIds = clothes.filter((entry) => isFlawed(entry.item)).map((entry) => entry.item.id);
   const adjustments =
     SCORE_ADJUSTMENTS.favorite * Math.min(2, favoriteIds.length) -
     SCORE_ADJUSTMENTS.avoided * avoidedIds.length -
-    (dressy ? SCORE_ADJUSTMENTS.wornOut * wornOutIds.length : 0) -
+    (dressy ? SCORE_ADJUSTMENTS.wornOut * wornOutIds.length + SCORE_ADJUSTMENTS.flawed * flawedIds.length : 0) -
     SCORE_ADJUSTMENTS.discouraged * occasionScore.ids.discouraged.length +
     (flatteringIds.length ? SCORE_ADJUSTMENTS.undertone : 0);
 
@@ -555,6 +561,7 @@ export function scoreOutfit(items: OutfitItems, byId: ReadonlyMap<string, RuleEn
       occasionIds: occasionScore.ids,
       interest: { kind: interest.kind, contrast: interest.contrast },
       wornOutIds,
+      flawedIds,
       dressy,
       proportion: proportion.kind,
       avoidedIds,
