@@ -21,7 +21,7 @@ Personaliza con el perfil:
 Reglas de color de la app (se usan al armar outfits): neutros (negro, blanco, gris, caqui, beige, marrón, azul marino y la mezclilla) como base, máximo un color protagonista por outfit y máximo una prenda con estampado protagonista. Favorece prendas que respeten esto con lo que ya tiene.
 
 Precio:
-- priceMinMXN y priceMaxMXN: un rango realista, en pesos mexicanos, de lo que cuesta esa prenda en SHEIN México. Como referencia, playeras y tops suelen costar de 120 a 350; camisas, pantalones y jeans, de 250 a 550; chamarras, sacos y abrigos, de 400 a 1,000; calzado, de 300 a 900; accesorios, de 80 a 350.
+- priceMinMXN y priceMaxMXN: un rango realista, en pesos mexicanos, de lo que cuesta esa prenda en SHEIN México. Como referencia, playeras y tops suelen costar de 120 a 350; camisas, guayaberas, pantalones y jeans, de 250 a 550; chamarras, sacos y abrigos, de 400 a 1,000; calzado, de 300 a 900; accesorios, de 80 a 350.
 - Si hay presupuesto máximo por prenda, ninguna se pasa de él.
 - Si hay presupuesto para toda la lista, que la suma de los precios mínimos quepa en él; mejor menos prendas que pasarse.
 

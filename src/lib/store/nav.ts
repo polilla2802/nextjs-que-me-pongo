@@ -9,6 +9,7 @@ export const CATEGORY_NAV: ReadonlyArray<NavLink> = [
   { label: "Novedades", href: "/closet?orden=recientes" },
   { label: "Tops", href: "/closet?categoria=top" },
   { label: "Camisas", href: "/closet?tipo=camisa" },
+  { label: "Guayaberas", href: "/closet?tipo=guayabera" },
   { label: "Playeras", href: "/closet?tipo=playera" },
   { label: "Sudaderas", href: "/closet?tipo=sudadera" },
   { label: "Chamarras", href: "/closet?categoria=outerwear" },

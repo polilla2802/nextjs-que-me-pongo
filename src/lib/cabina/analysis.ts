@@ -367,6 +367,11 @@ export function outfitTips(
   const distance = (garment: Garment) => Math.abs(FORMALITY_RANK[garment.formality] - wanted);
   const farthest = clothes.reduce<Garment | null>((best, garment) => (distance(garment) > (best ? distance(best) : 0) ? garment : best), null);
   const towards = (garment: Garment) => (FORMALITY_RANK[garment.formality] > wanted ? "más formal" : "más casual");
+  // La guayabera va por fuera y sola: sin saco ni corbata (en clima cálido hace las veces del saco).
+  const guayabera = clothes.find((garment) => garment.type === "guayabera");
+  const overGuayabera = guayabera
+    ? outfitGarmentIds(items).filter((id) => byId.get(id)?.type === "saco" || byId.get(id)?.type === "corbata")
+    : [];
 
   // Reglas duras
   if (check.broken.includes(HARD_RULES.shoes)) tips.push("Agrega calzado: La Cabina no deja un outfit sin zapatos si tienes unos que van.");
@@ -381,6 +386,9 @@ export function outfitTips(
   }
   if (check.broken.includes(HARD_RULES.coat)) {
     tips.push(`Para verano, quita ${nameOf(items.outerwear)} o cámbialo por algo ligero.`);
+  }
+  if (overGuayabera.length) {
+    tips.push(`Quita ${namesOf(overGuayabera)}: la guayabera va sin saco ni corbata (en clima cálido hace las veces del saco).`);
   }
 
   // Lo que más resta
@@ -449,7 +457,11 @@ export function outfitTips(
     );
   }
   if (breakdown.proportion === "todo_holgado") {
-    tips.push("Arriba y abajo van holgados: combina una prenda holgada con una más ajustada, o fájate la de arriba.");
+    tips.push(
+      guayabera
+        ? "Arriba y abajo van holgados: la guayabera va por fuera, así que combínala con un pantalón más recto o ajustado."
+        : "Arriba y abajo van holgados: combina una prenda holgada con una más ajustada, o fájate la de arriba.",
+    );
   } else if (breakdown.proportion === "todo_ajustado") {
     tips.push("Todo va ajustado: una prenda de corte regular u holgado equilibra la silueta.");
   }

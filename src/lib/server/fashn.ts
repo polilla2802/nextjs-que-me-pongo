@@ -81,7 +81,9 @@ const KEEP_SCENE = "Keep the person's face, pose, accessories and the background
  * Instrucciones cortas para tryon-max. Describen la prenda misma (dónde va su estampado),
  * nunca "la foto del producto": mencionarla hace que el modelo la dibuje en la escena.
  */
-export function tryOnPrompt(garment: Pick<TryOnStepRequest["garment"], "category" | "view" | "printPlacement">): string {
+export function tryOnPrompt(
+  garment: Pick<TryOnStepRequest["garment"], "category" | "view" | "printPlacement"> & Partial<Pick<TryOnStepRequest["garment"], "type">>,
+): string {
   const parts: string[] = [];
   switch (garment.printPlacement) {
     case "espalda":
@@ -101,6 +103,8 @@ export function tryOnPrompt(garment: Pick<TryOnStepRequest["garment"], "category
       if (garment.view === "espalda") parts.push("The front of this garment looks like its back, with no extra details.");
   }
   if (garment.category === "outerwear") parts.push("Wear it open over the current top.");
+  // La guayabera se lleva por fuera, nunca fajada.
+  if (garment.type === "guayabera") parts.push("Wear it untucked, hanging loose over the waistband.");
   parts.push(KEEP_SCENE);
   return parts.join(" ");
 }

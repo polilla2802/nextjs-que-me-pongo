@@ -131,6 +131,11 @@ describe("instrucciones y parámetros para FASHN", () => {
     );
     expect(tryOnPrompt({ category: "outerwear", view: "frente", printPlacement: "ninguno" })).toBe(`Wear it open over the current top. ${keep}`);
     expect(tryOnPrompt({ category: "bottom", view: "frente", printPlacement: "ninguno" })).toBe(keep);
+    // La guayabera, por fuera.
+    expect(tryOnPrompt({ category: "top", type: "guayabera", view: "frente", printPlacement: "ninguno" })).toBe(
+      `Wear it untucked, hanging loose over the waistband. ${keep}`,
+    );
+    expect(tryOnPrompt({ category: "top", type: "camisa", view: "frente", printPlacement: "ninguno" })).toBe(keep);
     for (const printPlacement of ["ninguno", "frente", "espalda", "frente_y_espalda", "manga", "otro"] as const) {
       expect(tryOnPrompt({ category: "top", view: "espalda", printPlacement })).not.toMatch(/product photo/i);
     }

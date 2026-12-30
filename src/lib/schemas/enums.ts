@@ -33,6 +33,7 @@ export const GARMENT_CATEGORY_LABELS: Labeled<GarmentCategory> = {
 export const GARMENT_TYPES = {
   playera: "top",
   camisa: "top",
+  guayabera: "top",
   polo: "top",
   blusa: "top",
   top: "top",
@@ -73,6 +74,7 @@ export const GARMENT_TYPE_KEYS = Object.keys(GARMENT_TYPES) as [GarmentType, ...
 export const GARMENT_TYPE_LABELS: Labeled<GarmentType> = {
   playera: "Playeras",
   camisa: "Camisas",
+  guayabera: "Guayaberas",
   polo: "Polos",
   blusa: "Blusas",
   top: "Tops",
@@ -112,6 +114,7 @@ export const GARMENT_TYPE_LABELS: Labeled<GarmentType> = {
 export const GARMENT_TYPE_NAMES: Labeled<GarmentType> = {
   playera: "Playera",
   camisa: "Camisa",
+  guayabera: "Guayabera",
   polo: "Polo",
   blusa: "Blusa",
   top: "Top",

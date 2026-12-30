@@ -140,12 +140,12 @@ export const OCCASION_RULES: Readonly<Record<Occasion, OccasionRule>> = {
     summary: "cómodo y práctico",
   },
   deporte: {
-    banned: ["jeans", "pantalon", "falda", "vestido", "camisa", "saco", "abrigo", "zapatos", "mocasines", "botas", "sandalias"],
+    banned: ["jeans", "pantalon", "falda", "vestido", "camisa", "guayabera", "saco", "abrigo", "zapatos", "mocasines", "botas", "sandalias"],
     discouraged: [],
     discouragedPatterns: [],
     dressy: false,
     wantsFocal: false,
-    summary: "ropa deportiva y tenis; nada de jeans, camisas, sacos ni zapatos",
+    summary: "ropa deportiva y tenis; nada de jeans, camisas, guayaberas, sacos ni zapatos",
   },
   diario: {
     banned: [],

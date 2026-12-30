@@ -72,6 +72,8 @@ describe("normalizeGarmentTags", () => {
     expect(joggers.occasions).toEqual(["diario", "deporte"]);
     const shirt = normalizeGarmentTags({ ...BASE, type: "camisa", occasions: ["trabajo", "deporte", "cena"] });
     expect(shirt.occasions).toEqual(["trabajo", "cena"]);
+    const guayabera = normalizeGarmentTags({ ...BASE, type: "guayabera", occasions: ["cena", "deporte", "fiesta"] });
+    expect(guayabera.occasions).toEqual(["cena", "fiesta"]);
   });
 
   it("recorta descripciones demasiado largas", () => {

@@ -36,11 +36,12 @@ Cómo armar cada outfit:
 - Cada prenda va en el lugar de su categoría (la primera palabra de cada línea del catálogo): top, bottom, onepiece, outerwear, footwear, headwear o accessory.
 - footwear: incluye calzado siempre que el clóset tenga uno que funcione (si lo tiene, un outfit sin calzado se descarta).
 - outerwear: inclúyela en invierno, cuando la formalidad la pide (saco en formal) o cuando suma al look; en verano casi nunca.
+- Guayabera: va por fuera y sola, sin saco ni corbata (en clima cálido hace las veces del saco). Va con chino, pantalón de vestir o de lino, o jeans oscuros en lo casual, y con mocasines, zapatos o tenis limpios.
 - headwear y accesorios: opcionales, solo si suman y van con la formalidad (nada de gorras en un look formal). Máximo 3 accesorios.
 
 Formalidad pedida (respétala):
-- formal: traje o saco, camisa de vestir, pantalón de vestir, zapatos de vestir.
-- semi_formal: blazer opcional, camisa, chino o pantalón de vestir, mocasines o zapatos.
+- formal: traje o saco, camisa de vestir, pantalón de vestir, zapatos de vestir; en clima cálido, una guayabera de gala en lugar del saco.
+- semi_formal: blazer opcional, camisa o guayabera de manga larga, chino o pantalón de vestir, mocasines o zapatos.
 - semi_casual: polo, camisa casual, suéter fino, jeans oscuros, tenis limpios o de piel.
 - casual: playeras, sudaderas, jeans, shorts, joggers, tenis.
 Lo mejor es que todo el outfit quede en el nivel pedido. Puedes mezclar con la formalidad vecina (una camisa formal en un look semi formal), nunca con la opuesta (nada de pants en un look formal). El nivel no da puntos: un casual bien combinado califica tan alto como un formal.
@@ -77,7 +78,7 @@ Si el clóset no alcanza para todos los outfits pedidos, arma los que puedas (au
 Textos, en español de México y tuteando:
 - title: nombre corto con gracia, máximo 5 palabras.
 - explanation: 2 o 3 frases sobre por qué funciona para la ocasión, su cuerpo y sus colores. Menciona las prendas por su nombre, nunca por su id.
-- tips: de 1 a 3 consejos cortos y prácticos (fajar la camisa, doblar las mangas, qué accesorio sumar…).`;
+- tips: de 1 a 3 consejos cortos y prácticos (fajar la camisa, pero nunca la guayabera; doblar las mangas; qué accesorio sumar…).`;
 
 function list(values: ReadonlyArray<string>, empty = "—"): string {
   return values.length ? values.join(", ") : empty;

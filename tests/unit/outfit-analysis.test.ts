@@ -44,6 +44,30 @@ describe("Analizar mi outfit", () => {
     expect(inferFormality({ accessories: [] }, byId)).toBe("casual");
   });
 
+  it("la guayabera va por fuera y sola: sin saco ni corbata", () => {
+    const semiFormal: OutfitContext = { ...context, formality: "semi_formal" };
+    const guayabera = makeGarment({ type: "guayabera", name: "Guayabera blanca", formality: "semi_formal", colorFamilies: ["blanco"] });
+    const chinos = makeGarment({ type: "pantalon", name: "Chino beige", formality: "semi_formal", colorFamilies: ["beige"] });
+    const loafers = makeGarment({ type: "mocasines", name: "Mocasines cafés", formality: "semi_formal", colorFamilies: ["marron"] });
+    const blazer = makeGarment({ type: "saco", name: "Saco azul marino", formality: "semi_formal", colorFamilies: ["azul_marino"] });
+    const tie = makeGarment({ type: "corbata", name: "Corbata vino", formality: "formal", colorFamilies: ["vino"] });
+    const byId = byIdOf(guayabera, chinos, loafers, blazer, tie);
+    const tipsOf = (items: Parameters<typeof outfitTips>[1], map = byId) => outfitTips(analyzeOutfit(items, map, semiFormal), items, map, semiFormal);
+
+    const alone = { top: guayabera.id, bottom: chinos.id, footwear: loafers.id, accessories: [] };
+    expect(tipsOf(alone).join(" ")).not.toMatch(/guayabera/i);
+    expect(tipsOf({ ...alone, outerwear: blazer.id, accessories: [tie.id] })[0]).toBe(
+      "Quita Saco azul marino y Corbata vino: la guayabera va sin saco ni corbata (en clima cálido hace las veces del saco).",
+    );
+
+    // Holgada con un pantalón holgado: va por fuera, así que el consejo es otro pantalón (nunca fajarla).
+    const loose = { ...guayabera, id: "loose", fit: "holgado" as const };
+    const wide = { ...chinos, id: "wide", fit: "holgado" as const };
+    expect(tipsOf({ top: loose.id, bottom: wide.id, footwear: loafers.id, accessories: [] }, byIdOf(loose, wide, loafers))).toContain(
+      "Arriba y abajo van holgados: la guayabera va por fuera, así que combínala con un pantalón más recto o ajustado.",
+    );
+  });
+
   it("un casual limpio con calzado es impecable; sin calzado baja 1.4 puntos y lo sugiere", () => {
     const byId = byIdOf(tee, jeans, sneakers);
     const full = analyzeOutfit({ top: tee.id, bottom: jeans.id, footwear: sneakers.id, accessories: [] }, byId, context);
