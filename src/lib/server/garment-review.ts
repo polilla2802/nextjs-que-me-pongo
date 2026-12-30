@@ -4,6 +4,7 @@ import { scoreGarment, type GarmentCheck } from "@/lib/cabina/garment-rules";
 import { scoreOutfit } from "@/lib/cabina/outfit-rules";
 import type { GarmentReviewRequest, GarmentReviewResponse } from "@/lib/schemas/api";
 import type { GarmentCategory } from "@/lib/schemas/enums";
+import { RULES_VERSION } from "@/lib/schemas/rules-version";
 import {
   aiGarmentReviewSchema,
   garmentFingerprint,
@@ -119,6 +120,7 @@ export function normalizeGarmentReview(
     tips: list(raw.tips, LIMITS.tips),
     rulesGrade,
     fingerprint: garmentFingerprint(ctx.target.item),
+    rulesVersion: RULES_VERSION,
     model: ctx.usage.model,
     estimatedUSD: ctx.usage.estimatedUSD,
   };

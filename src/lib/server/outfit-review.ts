@@ -2,6 +2,7 @@ import "server-only";
 import { outfitGrade, reviewGradeRange } from "@/lib/cabina/analysis";
 import { scoreOutfit, type RuleCheck } from "@/lib/cabina/outfit-rules";
 import type { OutfitReviewRequest, OutfitReviewResponse } from "@/lib/schemas/api";
+import { RULES_VERSION } from "@/lib/schemas/rules-version";
 import {
   aiOutfitReviewSchema,
   hasOutfitBase,
@@ -31,7 +32,7 @@ export function normalizeReview(
   ctx: {
     check: RuleCheck;
     items: OutfitItems;
-    request: Pick<OutfitReviewRequest, "formality" | "season">;
+    request: Pick<OutfitReviewRequest, "formality" | "season" | "occasion">;
     byAlias: ReadonlyMap<string, CatalogEntry>;
     usage: Pick<ClaudeUsage, "model" | "estimatedUSD">;
   },
@@ -57,6 +58,8 @@ export function normalizeReview(
     signature: outfitSignature(ctx.items),
     formality: ctx.request.formality,
     season: ctx.request.season,
+    occasion: ctx.request.occasion ?? null,
+    rulesVersion: RULES_VERSION,
     model: ctx.usage.model,
     estimatedUSD: ctx.usage.estimatedUSD,
   };

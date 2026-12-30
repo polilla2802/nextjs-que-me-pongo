@@ -37,7 +37,17 @@ import { deleteTryOn, useTryOns, type TryOnsState } from "@/lib/data/tryons";
 import { describeDaysAgo, formatShortDate, localDateKey } from "@/lib/dates";
 import { useCurrentUser } from "@/lib/firebase/auth-context";
 import { formatApproxMXN, pluralize } from "@/lib/format";
-import { FORMALITIES, FORMALITY_LABELS, OCCASION_LABELS, SEASON_LABELS, SEASONS, type Formality, type Season } from "@/lib/schemas/enums";
+import {
+  FORMALITIES,
+  FORMALITY_LABELS,
+  OCCASION_LABELS,
+  OCCASIONS,
+  SEASON_LABELS,
+  SEASONS,
+  type Formality,
+  type Occasion,
+  type Season,
+} from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
 import {
   hasOutfitBase,
@@ -97,7 +107,7 @@ function ErrorState({ message }: { message: string }) {
   );
 }
 
-type Draft = { title: string; items: OutfitItems; formality: Formality | null; season: Season | null };
+type Draft = { title: string; items: OutfitItems; formality: Formality | null; season: Season | null; occasion: Occasion | null };
 type Message = { kind: "error" | "success"; text: string };
 
 const NO_BASE = "Le falta la base: una prenda de arriba y una de abajo, o una pieza.";
@@ -177,7 +187,7 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
   }
 
   function startEditing() {
-    setDraft({ title: outfit.title, items: outfit.items, formality: outfit.formality, season: outfit.season });
+    setDraft({ title: outfit.title, items: outfit.items, formality: outfit.formality, season: outfit.season, occasion: outfit.occasion });
     setMessage(null);
     setConfirmingDelete(false);
   }
@@ -197,7 +207,7 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
       await updateOutfit(
         user.uid,
         outfit.id,
-        { title: title.data || outfit.title, items: draftItems, formality: draft.formality, season: draft.season },
+        { title: title.data || outfit.title, items: draftItems, formality: draft.formality, season: draft.season, occasion: draft.occasion },
         { itemsChanged },
       );
       setDraft(null);
@@ -268,7 +278,7 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
                   value={draft.formality ?? undefined}
                   onChange={(formality) => setDraft({ ...draft, formality: formality ?? null })}
                   allowClear
-                  hint="Para calificarlo y elegir tu foto de cuerpo completo al probártelo."
+                  hint="Para revisarlo con las reglas y elegir tu foto de cuerpo completo al probártelo."
                 />
                 <ChoiceChips
                   legend="Temporada"
@@ -278,6 +288,15 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
                   onChange={(season) => setDraft({ ...draft, season: season ?? null })}
                   allowClear
                   hint="Sin temporada, sirve todo el año."
+                />
+                <ChoiceChips
+                  legend="Ocasión"
+                  optional
+                  options={OCCASIONS.map((value) => ({ value, label: OCCASION_LABELS[value] }))}
+                  value={draft.occasion ?? undefined}
+                  onChange={(occasion) => setDraft({ ...draft, occasion: occasion ?? null })}
+                  allowClear
+                  hint="Cuenta para la calificación: qué prendas van con la ocasión y cuáles no lucen."
                 />
                 <div className="flex flex-col gap-2">
                   <p className="text-sm font-semibold">Prendas</p>
@@ -295,7 +314,7 @@ function OutfitDetailView({ outfit, garments, byId, onDeleting }: ViewProps) {
                 </div>
               </fieldset>
 
-              <RulesCheck items={draft.items} byId={byId} today={today} formality={draft.formality} season={draft.season} occasion={outfit.occasion} />
+              <RulesCheck items={draft.items} byId={byId} today={today} formality={draft.formality} season={draft.season} occasion={draft.occasion} />
 
               {itemsChanged && records.length > 0 && (
                 <p className="text-xs text-muted">Tus fotos del probador no se borran, pero quedarán marcadas como desactualizadas.</p>

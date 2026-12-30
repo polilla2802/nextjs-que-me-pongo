@@ -3,6 +3,8 @@ import {
   analyzeColors,
   colorHarmony,
   HARD_RULES,
+  PALETTE_MISS,
+  pairHarmony,
   prefilterCatalog,
   SCORE_ADJUSTMENTS,
   scoreOutfit,
@@ -60,9 +62,40 @@ describe("reglas de La Cabina", () => {
     expect(kept.map((e) => e.item.id)).toEqual([tee.item.id, lockedCoat.item.id]);
   });
 
-  it("neutros con un color protagonista es armonía alta; tres colores que chocan, baja", () => {
+  it("neutros con un color protagonista es armonía alta; tres colores protagonistas restan", () => {
     expect(colorHarmony([entry("playera", { colorFamilies: ["blanco"] }), entry("jeans", { pattern: "mezclilla", colorFamilies: ["azul"] }), entry("tenis", { colorFamilies: ["rojo"] })])).toBe(1);
-    expect(colorHarmony([entry("playera", { colorFamilies: ["verde"] }), entry("pantalon", { colorFamilies: ["rosa"] }), entry("tenis", { colorFamilies: ["amarillo"] })])).toBeLessThan(0.5);
+    expect(colorHarmony([entry("playera", { colorFamilies: ["verde"] }), entry("pantalon", { colorFamilies: ["rosa"] }), entry("tenis", { colorFamilies: ["amarillo"] })])).toBeLessThan(0.7);
+    expect(
+      colorHarmony([
+        entry("playera", { colorFamilies: ["verde"] }),
+        entry("pantalon", { colorFamilies: ["rosa"] }),
+        entry("tenis", { colorFamilies: ["amarillo"] }),
+        entry("gorra", { colorFamilies: ["azul"] }),
+      ]),
+    ).toBe(0.1);
+  });
+
+  it("mide los colores con el círculo de los pintores, no con el de la pantalla", () => {
+    const relation = (a: Parameters<typeof pairHarmony>[0], b: Parameters<typeof pairHarmony>[1]) => pairHarmony(a, b).relation;
+    // Vecinos (análogos): antes, con el círculo RGB, varios de estos salían como "choque".
+    expect(relation("azul", "morado")).toBe("analogos");
+    expect(relation("amarillo", "verde")).toBe("analogos");
+    expect(relation("verde", "azul")).toBe("analogos");
+    expect(relation("rosa", "morado")).toBe("analogos");
+    expect(relation("rojo", "naranja")).toBe("analogos");
+    // Opuestos (complementarios).
+    expect(relation("amarillo", "morado")).toBe("complementarios");
+    expect(relation("azul", "naranja")).toBe("complementarios");
+    expect(relation("rojo", "verde")).toBe("complementarios");
+    // Tonos del mismo color y tríadas.
+    expect(relation("rojo", "vino")).toBe("tono_sobre_tono");
+    expect(relation("rosa", "rojo")).toBe("tono_sobre_tono");
+    expect(relation("rojo", "azul")).toBe("triada");
+    expect(relation("naranja", "morado")).toBe("triada");
+    // El orden no importa y un neutro no compite.
+    expect(pairHarmony("morado", "amarillo")).toEqual(pairHarmony("amarillo", "morado"));
+    expect(pairHarmony("negro", "rojo")).toEqual({ value: 1, relation: "un_color" });
+    expect(pairHarmony("azul", "morado").value).toBeGreaterThan(pairHarmony("rojo", "azul").value);
   });
 
   it("descarta formalidades opuestas y dos estampados", () => {
@@ -73,7 +106,7 @@ describe("reglas de La Cabina", () => {
     const opposite = scoreOutfit({ top: shirt.item.id, bottom: pants.item.id, accessories: [] }, mapOf(shirt, pants), request);
     expect(opposite.ok).toBe(false);
     const prints = scoreOutfit({ top: plaid.item.id, bottom: floral.item.id, accessories: [] }, mapOf(plaid, floral), request);
-    expect(prints.broken).toContain("más de un estampado protagonista");
+    expect(prints.broken).toContain(HARD_RULES.prints);
   });
 
   it("un outfit casual limpio pasa y puntúa mejor con calzado", () => {
@@ -97,7 +130,9 @@ describe("reglas de La Cabina", () => {
     expect(analyzeColors([entry("playera", { colorFamilies: ["negro"] })]).relation).toBe("neutros");
     expect(analyzeColors([entry("playera", { colorFamilies: ["rojo"] })])).toMatchObject({ relation: "un_color", accents: ["rojo"], harmony: 1 });
     expect(analyzeColors([entry("playera", { colorFamilies: ["azul"] }), entry("shorts", { colorFamilies: ["naranja"] })]).relation).toBe("complementarios");
-    expect(analyzeColors([entry("playera", { colorFamilies: ["verde"] }), entry("shorts", { colorFamilies: ["azul"] })]).relation).toBe("choque");
+    expect(analyzeColors([entry("playera", { colorFamilies: ["verde"] }), entry("shorts", { colorFamilies: ["azul"] })]).relation).toBe("analogos");
+    expect(analyzeColors([entry("playera", { colorFamilies: ["vino"] }), entry("shorts", { colorFamilies: ["rosa"] })]).relation).toBe("tono_sobre_tono");
+    expect(analyzeColors([entry("playera", { colorFamilies: ["rojo"] }), entry("shorts", { colorFamilies: ["amarillo"] })])).toMatchObject({ relation: "triada", harmony: 0.65 });
   });
 
   it("desglosa el puntaje: la calificación del outfit no baja por la rotación", () => {
@@ -111,19 +146,118 @@ describe("reglas de La Cabina", () => {
     );
     expect(check.breakdown).toMatchObject({
       hasShoes: true,
-      formalityFit: 1,
+      formalitySpread: 0,
+      formalityDistance: 0,
       avoidedIds: [tee.item.id],
       favoriteIds: [shoes.item.id],
+      palette: { favorite: true, undertone: null },
       recentIds: [tee.item.id],
       printedIds: [],
+      busyPrintIds: [],
     });
-    // Sin ocasión ni cortes, las demás partes se reparten su peso (suman 0.8):
-    // (0.33 colores + 0.2 formalidad + 0.12 calzado + 0.08 interés + 0.07 × 0.85 estado) / 0.8 = 0.9869,
-    // − 0.15 (rojo) + 0.05 (blanco) = 0.8869. La rotación solo resta en `score`, y poco: desempata.
-    expect(check.styleScore).toBeCloseTo(0.8869, 3);
-    expect(check.score).toBeCloseTo(0.8669, 3);
+    // Sin ocasión ni cortes, las demás partes se reparten su peso (suman 0.8): (0.28 colores + 0.1 formalidad
+    // + 0.1 calzado + 0.17 interés + 0.08 tus colores + 0.07 × 0.85 estado) / 0.8 = 0.9869, − 0.15 (rojo) = 0.8369.
+    // La rotación solo resta en `score`, y poco: desempata.
+    expect(check.styleScore).toBeCloseTo(0.8369, 3);
+    expect(check.score).toBeCloseTo(0.8169, 3);
     expect(check.breakdown.parts.occasion).toBeNull();
-    expect(check.breakdown.maxPoints.colors).toBeCloseTo(4.125);
+    expect(check.breakdown.maxPoints.colors).toBeCloseTo(3.5);
+  });
+
+  describe("formalidad", () => {
+    const tee = entry("playera", { colorFamilies: ["blanco"] });
+    const jeans = entry("jeans", { pattern: "mezclilla", colorFamilies: ["azul"] });
+    const sneakers = entry("tenis", { colorFamilies: ["blanco"] });
+    const polo = entry("polo", { formality: "semi_casual", colorFamilies: ["azul_marino"] });
+    const darkJeans = entry("jeans", { formality: "semi_casual", pattern: "mezclilla", colorFamilies: ["azul_marino"] });
+    const loafers = entry("mocasines", { formality: "semi_casual", colorFamilies: ["marron"] });
+    const byId = mapOf(tee, jeans, sneakers, polo, darkJeans, loafers);
+    const casual = { top: tee.item.id, bottom: jeans.item.id, footwear: sneakers.item.id, accessories: [] };
+    const semiCasual = { top: polo.item.id, bottom: darkJeans.item.id, footwear: loafers.item.id, accessories: [] };
+
+    it("el nivel no cambia la calificación: un casual bien combinado califica igual que pedido como semi casual", () => {
+      const asCasual = scoreOutfit(casual, byId, { ...request, formality: "casual" });
+      const asSemi = scoreOutfit(casual, byId, { ...request, formality: "semi_casual" });
+      expect(asCasual.ok && asSemi.ok).toBe(true);
+      expect(asSemi.styleScore).toBe(asCasual.styleScore);
+      // Al elegir en La Cabina sí gana la que va justo a lo pedido.
+      expect(asSemi.breakdown.formalityDistance).toBe(1);
+      expect(asCasual.score - asSemi.score).toBeCloseTo(SCORE_ADJUSTMENTS.formalityDistance);
+      // Y uno semi casual no pierde puntos por pedirlo como casual (antes perdía los 2 de formalidad).
+      expect(scoreOutfit(semiCasual, byId, { ...request, formality: "casual" }).styleScore).toBe(
+        scoreOutfit(semiCasual, byId, { ...request, formality: "semi_casual" }).styleScore,
+      );
+    });
+
+    it("cuenta que las prendas vayan parejas: niveles vecinos casi no restan y opuestos rompen la regla", () => {
+      const same = scoreOutfit(casual, byId, request);
+      const mixed = scoreOutfit({ ...casual, footwear: loafers.item.id }, byId, request);
+      expect(same.breakdown.parts.formality).toBe(1);
+      expect(mixed.ok).toBe(true);
+      expect(mixed.breakdown.formalitySpread).toBe(1);
+      expect(mixed.breakdown.parts.formality).toBe(0.85);
+      expect(mixed.breakdown.formalityLevels).toEqual(["semi_casual", "casual"]);
+      const suitShoes = entry("zapatos", { formality: "formal", colorFamilies: ["negro"] });
+      const opposite = scoreOutfit({ ...casual, footwear: suitShoes.item.id }, mapOf(tee, jeans, suitShoes), request);
+      expect(opposite.broken).toContain(HARD_RULES.opposite);
+    });
+
+    it("lejos de lo pedido (más de un nivel) rompe una regla dura", () => {
+      const check = scoreOutfit(casual, byId, { ...request, formality: "semi_formal" });
+      expect(check.broken).toContain(HARD_RULES.formality);
+    });
+  });
+
+  describe("estampados", () => {
+    const graphicTee = entry("playera", { pattern: "grafico", colorFamilies: ["negro"] });
+    const plainTee = entry("playera", { colorFamilies: ["negro"] });
+    const jeans = entry("jeans", { pattern: "mezclilla", colorFamilies: ["azul"] });
+    const logoCap = entry("gorra", { pattern: "grafico", colorFamilies: ["blanco"] });
+    const printedSneakers = entry("tenis", { pattern: "estampado", colorFamilies: ["blanco"] });
+    const plainSneakers = entry("tenis", { colorFamilies: ["blanco"] });
+    const byId = mapOf(graphicTee, plainTee, jeans, logoCap, printedSneakers, plainSneakers);
+
+    it("una gorra estampada con una playera estampada ya no rompe la regla: resta un poco", () => {
+      const base = { top: graphicTee.item.id, bottom: jeans.item.id, footwear: plainSneakers.item.id, accessories: [] };
+      const alone = scoreOutfit(base, byId, request);
+      const withCap = scoreOutfit({ ...base, headwear: logoCap.item.id }, byId, request);
+      expect(withCap.ok).toBe(true);
+      expect(withCap.breakdown.printedIds).toEqual([graphicTee.item.id]);
+      expect(withCap.breakdown.busyPrintIds).toEqual([logoCap.item.id]);
+      expect(alone.styleScore - withCap.styleScore).toBeCloseTo(SCORE_ADJUSTMENTS.busyPrint);
+    });
+
+    it("una gorra o unos tenis estampados con ropa lisa son el detalle: no restan", () => {
+      const check = scoreOutfit({ top: plainTee.item.id, bottom: jeans.item.id, footwear: printedSneakers.item.id, headwear: logoCap.item.id, accessories: [] }, byId, request);
+      expect(check.ok).toBe(true);
+      expect(check.breakdown.interest.kind).toBe("estampado");
+      // Con dos prendas chicas estampadas, la segunda (de la cabeza a los pies) sí compite.
+      expect(check.breakdown.busyPrintIds).toEqual([printedSneakers.item.id]);
+      const one = scoreOutfit({ top: plainTee.item.id, bottom: jeans.item.id, footwear: printedSneakers.item.id, accessories: [] }, byId, request);
+      expect(one.breakdown.busyPrintIds).toEqual([]);
+    });
+  });
+
+  describe("calificaciones altas", () => {
+    const outfit = (...pieces: CatalogEntry[]) => {
+      const byId = mapOf(...pieces);
+      const items = { accessories: [] as string[] } as Record<string, unknown> & { accessories: string[] };
+      for (const piece of pieces) items[piece.category] = piece.item.id;
+      return scoreOutfit(items as Parameters<typeof scoreOutfit>[0], byId, request);
+    };
+
+    it("un casual con un color protagonista puede sacar 10; uno todo negro se queda en 8 y algo", () => {
+      const accent = outfit(
+        entry("playera", { colorFamilies: ["rojo"], condition: "nueva" }),
+        entry("jeans", { pattern: "mezclilla", colorFamilies: ["azul"], condition: "nueva" }),
+        entry("tenis", { colorFamilies: ["blanco"], condition: "nueva" }),
+      );
+      const allBlack = outfit(entry("playera"), entry("jeans"), entry("tenis"));
+      expect(Math.round(accent.styleScore * 100) / 10).toBe(10);
+      expect(allBlack.breakdown.interest.kind).toBe("plano");
+      expect(allBlack.styleScore).toBeLessThan(0.87);
+      expect(allBlack.styleScore).toBeGreaterThan(0.8);
+    });
   });
 
   it("el abrigo en verano rompe una regla y se dice cuáles estampados compiten", () => {
@@ -249,7 +383,31 @@ describe("reglas de La Cabina", () => {
       const cool = scoreOutfit(items, byId, { ...request, profile: { ...request.profile, undertone: "frio" } });
       expect(warm.breakdown.flatteringIds).toEqual([orange.item.id]);
       expect(cool.breakdown.flatteringIds).toEqual([]);
-      expect(warm.styleScore - cool.styleScore).toBeCloseTo(SCORE_ADJUSTMENTS.undertone);
+      expect(warm.breakdown.palette).toEqual({ favorite: null, undertone: true });
+      expect(cool.breakdown.palette).toEqual({ favorite: null, undertone: false });
+      expect(warm.styleScore - cool.styleScore).toBeCloseTo((warm.breakdown.maxPoints.palette / 10) * (1 - PALETTE_MISS));
+      // Sin subtono ni colores favoritos en el perfil, la parte no aplica (y no resta).
+      expect(scoreOutfit(items, byId, request).breakdown.parts.palette).toBeNull();
+      // Negro y blanco cerca de la cara van con cualquier subtono: no cuentan.
+      const white = fit("playera", { colorFamilies: ["blanco"] });
+      const plain = scoreOutfit({ top: white.item.id, bottom: jeans.item.id, accessories: [] }, mapOf(white, jeans), {
+        ...request,
+        profile: { ...request.profile, undertone: "calido" },
+      });
+      expect(plain.breakdown.palette.undertone).toBeNull();
+    });
+
+    it("tus colores favoritos suman: llevar uno vale más que no llevar ninguno", () => {
+      const red = fit("playera", { colorFamilies: ["rojo"] });
+      const green = fit("playera", { colorFamilies: ["verde"] });
+      const jeans = fit("jeans", { pattern: "mezclilla", colorFamilies: ["azul"] });
+      const byId = mapOf(red, green, jeans);
+      const likesRed = { ...request, profile: { ...request.profile, favoriteColors: ["rojo" as const] } };
+      const withFavorite = scoreOutfit({ top: red.item.id, bottom: jeans.item.id, accessories: [] }, byId, likesRed);
+      const without = scoreOutfit({ top: green.item.id, bottom: jeans.item.id, accessories: [] }, byId, likesRed);
+      expect(withFavorite.breakdown.parts.palette).toBe(1);
+      expect(without.breakdown.parts.palette).toBe(PALETTE_MISS);
+      expect(withFavorite.styleScore).toBeGreaterThan(without.styleScore);
     });
 
     it("el clima y la rotación no cambian la calificación: solo desempatan al elegir", () => {

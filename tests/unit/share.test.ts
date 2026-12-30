@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GarmentReview } from "@/lib/schemas/garment-review";
 import type { OutfitReview, SavedOutfit } from "@/lib/schemas/outfit";
+import { RULES_VERSION } from "@/lib/schemas/rules-version";
 import { garmentShareData, isOwnerPhotoUrl, outfitShareData, parseShare, shareChoices, shareCover, type PhotoCheck } from "@/lib/schemas/share";
 import { isLocalOrigin, shareLinks, shareMessage, shareUrl } from "@/lib/share-links";
 import { decodeFirestoreFields } from "@/lib/server/firestore-rest";
@@ -78,6 +79,8 @@ const review: OutfitReview = {
   signature: "firma-de-prendas",
   formality: "casual",
   season: "verano",
+  occasion: null,
+  rulesVersion: RULES_VERSION,
   model: "claude-sonnet-5-5",
   estimatedUSD: 0.0143,
   analyzedAt: new Date("2026-12-02T18:00:00Z"),
@@ -104,6 +107,7 @@ const garmentReview: GarmentReview = {
   tips: ["Lávala al revés para que no se deslave."],
   rulesGrade: 7.8,
   fingerprint: "huella-de-la-prenda",
+  rulesVersion: RULES_VERSION,
   model: "claude-sonnet-5-5",
   estimatedUSD: 0.0177,
   analyzedAt: new Date("2026-12-02T18:00:00Z"),

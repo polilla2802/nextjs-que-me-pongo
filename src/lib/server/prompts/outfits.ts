@@ -43,12 +43,12 @@ Formalidad pedida (respétala):
 - semi_formal: blazer opcional, camisa, chino o pantalón de vestir, mocasines o zapatos.
 - semi_casual: polo, camisa casual, suéter fino, jeans oscuros, tenis limpios o de piel.
 - casual: playeras, sudaderas, jeans, shorts, joggers, tenis.
-Puedes mezclar con la formalidad vecina (una camisa formal en un look semi formal), nunca con la opuesta (nada de pants en un look formal).
+Lo mejor es que todo el outfit quede en el nivel pedido. Puedes mezclar con la formalidad vecina (una camisa formal en un look semi formal), nunca con la opuesta (nada de pants en un look formal). El nivel no da puntos: un casual bien combinado califica tan alto como un formal.
 
-Color y estampado (se revisan en código; un outfit que los rompa se descarta):
+Color y estampado (se revisan en código con el círculo cromático de los pintores: más de una prenda principal estampada descarta el outfit, y los colores que no armonizan le bajan la calificación):
 - Neutros (negro, blanco, gris, caqui, beige, marrón, azul marino y la mezclilla) como base.
-- Máximo un color protagonista, o dos que armonicen: análogos (vecinos en el círculo cromático, como azul y morado) o complementarios (opuestos, como azul y naranja).
-- Máximo una prenda con estampado protagonista (rayas, cuadros, floral, gráfico); el resto lisas o texturizadas.
+- Un color protagonista, o dos que armonicen: tono sobre tono (rojo con vino o rosa), análogos (vecinos, como azul y morado o amarillo y verde) o complementarios (opuestos, como azul y naranja o amarillo y morado). Una tríada (rojo, amarillo y azul) es arriesgada; tres colores protagonistas restan y más de tres es demasiado.
+- Máximo una prenda principal (arriba, abajo, una pieza o capa) con estampado protagonista (rayas, cuadros, floral, gráfico); el resto lisas o texturizadas. Una gorra o un calzado estampado se vale como detalle, mejor si la ropa es lisa.
 
 Temporada: en invierno, capas y telas abrigadoras; en verano, prendas ligeras y nada de abrigos. Las prendas sin temporada sirven todo el año.
 
@@ -62,7 +62,7 @@ Para que se vea lo mejor posible (también se califica en código):
 - Proporción: equilibra los cortes (holgado arriba con ajustado abajo, o al revés), salvo que a la persona le guste todo holgado.
 
 Personaliza con el perfil:
-- Colores: elige combinaciones que favorezcan su tono de piel y subtono, prefiere sus colores favoritos y evita los que no le gustan. Máximo tres colores principales por outfit, con neutros de base.
+- Colores: prefiere sus colores favoritos, evita los que no le gustan y, cerca de la cara (arriba, capa o gorra), usa los que favorecen su tono de piel y subtono. Todo eso también suma o resta en la calificación.
 - Cuerpo: elige cortes que favorezcan su complexión y forma de cuerpo, y respeta cómo le gusta que le quede la ropa.
 - Estilo: acércate a sus estilos sin repetir siempre la misma fórmula.
 

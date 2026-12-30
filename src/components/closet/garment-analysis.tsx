@@ -11,7 +11,7 @@ import { swatchBackground } from "@/components/ui/color-swatches";
 import { GradeBadge } from "@/components/ui/grade-badge";
 import { analyzeCombo, formatGrade, inferFormality, outfitGrade, scoreToGrade } from "@/lib/cabina/analysis";
 import { toAiCatalogItem, toAiProfile, toCatalogKeeping } from "@/lib/cabina/catalog";
-import { GARMENT_PART_MAX, scoreGarment, type GarmentCheck } from "@/lib/cabina/garment-rules";
+import { GARMENT_GROUP_MAX, GARMENT_ADJUSTMENTS, scoreGarment, type GarmentCheck, type GarmentPartKey } from "@/lib/cabina/garment-rules";
 import { describeAiError, requestGarmentReview } from "@/lib/client/ai-fetch";
 import { inLaundry } from "@/lib/closet/laundry";
 import { useToday } from "@/lib/client/use-today";
@@ -25,16 +25,20 @@ import { formatApproxMXN } from "@/lib/format";
 import { describeConditionScore } from "@/lib/schemas/condition";
 import {
   COLOR_FAMILY_INFO,
+  FIT_PREFERENCE_LABELS,
   FORMALITY_LABELS,
   GARMENT_CONDITION_INFO,
   GARMENT_TYPES,
   SEASON_LABELS,
+  STYLE_LABELS,
+  UNDERTONE_INFO,
   type GarmentCategory,
   type Season,
 } from "@/lib/schemas/enums";
 import type { AiCatalogItem } from "@/lib/schemas/api";
-import type { Garment } from "@/lib/schemas/garment";
-import { garmentReviewMatches, type GarmentCombo, type GarmentReview } from "@/lib/schemas/garment-review";
+import { GARMENT_FIT_LABELS, type Garment } from "@/lib/schemas/garment";
+import { garmentReviewMismatch, type GarmentCombo, type GarmentReview } from "@/lib/schemas/garment-review";
+import { RULES_VERSION } from "@/lib/schemas/rules-version";
 import { outfitGarmentIds, outfitSignature } from "@/lib/schemas/outfit";
 import type { ProfileDraft } from "@/lib/schemas/profile";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
@@ -70,8 +74,9 @@ function catalogFor(garments: ReadonlyArray<Garment>, garment: Garment): AiCatal
 }
 
 /**
- * La calificación de las reglas (sin IA) de una prenda frente al clóset activo y los colores de la persona.
- * El servidor calcula la misma con el mismo clóset, así que el número coincide.
+ * La calificación de las reglas (sin IA) de una prenda frente al clóset activo y el perfil de la persona (sus colores,
+ * su subtono, cómo le gusta que le quede la ropa y sus estilos). El servidor calcula la misma con el mismo clóset y
+ * perfil, así que el número coincide.
  */
 export function useGarmentRulesCheck(garment: Garment): { check: GarmentCheck; rulesGrade: number } {
   const garmentsState = useGarments();
@@ -81,7 +86,13 @@ export function useGarmentRulesCheck(garment: Garment): { check: GarmentCheck; r
   const check = useMemo(() => {
     const closet = catalogFor(garments, garment).map((item) => ({ item, category: GARMENT_TYPES[item.type] }));
     const target = closet.find((entry) => entry.item.id === garment.id)!;
-    return scoreGarment(target, closet, { favoriteColors: profile.favoriteColors ?? [], avoidColors: profile.avoidColors ?? [] });
+    return scoreGarment(target, closet, {
+      favoriteColors: profile.favoriteColors ?? [],
+      avoidColors: profile.avoidColors ?? [],
+      undertone: profile.undertone,
+      fitPreference: profile.fitPreference,
+      styles: profile.styles ?? [],
+    });
   }, [garments, garment, profile]);
   return { check, rulesGrade: scoreToGrade(check.score) };
 }
@@ -109,9 +120,10 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
 
   // El análisis de esta sesión o el guardado: el que corresponda a la prenda como está ahora; si ninguno, el más reciente.
   const candidates = [run.status === "done" ? run.review : null, garment.analysis].filter((review): review is GarmentReview => review != null);
-  const current = candidates.find((review) => garmentReviewMatches(review, item)) ?? null;
+  const current = candidates.find((review) => garmentReviewMismatch(review, item) == null) ?? null;
   const shown = current ?? candidates[0] ?? null;
-  const stale = shown != null && current == null;
+  const staleReason = shown != null && current == null ? garmentReviewMismatch(shown, item) : null;
+  const stale = staleReason != null;
 
   async function analyze() {
     if (loading || today === "") return;
@@ -201,7 +213,11 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
       <div className="flex flex-col gap-4 p-4">
         {stale && (
           <div className="flex flex-col gap-2 border border-brass/70 bg-cream/40 p-3 text-sm sm:flex-row sm:items-center">
-            <p className="flex-1">La prenda cambió desde este análisis (su ficha o su estado).</p>
+            <p className="flex-1">
+              {staleReason === "reglas"
+                ? "Cambiamos las reglas con que se califica: este análisis es de antes. Vuelve a analizarla para ver su calificación nueva."
+                : "La prenda cambió desde este análisis (su ficha o su estado)."}
+            </p>
             <Button size="sm" variant="accent" onClick={() => void analyze()} disabled={loading}>
               {loading ? "Analizando…" : "Volver a analizar"}
             </Button>
@@ -229,6 +245,7 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
                   <li key={signature}>
                     <ComboCard
                       combo={combo}
+                      rulesChanged={shown.rulesVersion !== RULES_VERSION}
                       garment={garment}
                       byId={byId}
                       today={today}
@@ -286,6 +303,8 @@ export function GarmentAnalysis({ garment, onReview }: { garment: Garment; onRev
 
 type ComboCardProps = {
   combo: GarmentCombo;
+  /** El análisis es de otra versión de las reglas (por eso su número puede no coincidir). */
+  rulesChanged: boolean;
   garment: Garment;
   byId: ReadonlyMap<string, Garment>;
   today: string;
@@ -301,7 +320,7 @@ type ComboCardProps = {
  * el servidor lo califica para la formalidad de la prenda y sin temporada. Aquí se vuelve a calcular igual,
  * con el clóset y los colores de ahora, para poder explicar de dónde sale.
  */
-function ComboCard({ combo, garment, byId, today, profile, savedId, saving, onTray, onSave }: ComboCardProps) {
+function ComboCard({ combo, rulesChanged, garment, byId, today, profile, savedId, saving, onTray, onSave }: ComboCardProps) {
   const check = useMemo(
     () => analyzeCombo(combo.items, byId, garment.formality, { today, profile }),
     [combo.items, byId, garment.formality, today, profile],
@@ -321,13 +340,16 @@ function ComboCard({ combo, garment, byId, today, profile, savedId, saving, onTr
           <div className="mt-2 flex flex-col gap-3 border-l-2 border-line pl-3">
             <p className="text-xs text-muted">
               Es la calificación de las reglas de La Cabina (sin IA): el estilista eligió las prendas, pero no le pone número a
-              cada outfit. Se califica para {FORMALITY_LABELS[garment.formality].toLowerCase()}, la formalidad de esta prenda, y
-              sin temporada. Sale de sumar estos puntos (hasta 10):
+              cada outfit. Se revisa sin temporada y cuidando que no se aleje de{" "}
+              {FORMALITY_LABELS[garment.formality].toLowerCase()}, la formalidad de esta prenda. Sale de sumar estos puntos
+              (hasta 10):
             </p>
             {changed && (
               <p className="text-xs text-muted">
-                Al analizar la prenda salió {formatGrade(combo.rulesGrade)}: cambió porque editaste alguna de sus prendas o tus
-                colores favoritos.
+                Al analizar la prenda salió {formatGrade(combo.rulesGrade)}:{" "}
+                {rulesChanged
+                  ? "cambió porque ahora se califica con las reglas nuevas."
+                  : "cambió porque editaste alguna de sus prendas o tu perfil."}
               </p>
             )}
             <RulesBreakdown check={check} items={combo.items} byId={byId} target={garment.formality} />
@@ -352,7 +374,7 @@ function ComboCard({ combo, garment, byId, today, profile, savedId, saving, onTr
   );
 }
 
-/** De dónde sale la calificación de las reglas de la prenda (sin IA). */
+/** De dónde sale la calificación de las reglas de la prenda (sin IA): qué tan versátil es y qué tan bien te queda. */
 export function GarmentRulesBreakdown({ check, seasons }: { check: GarmentCheck; seasons: ReadonlyArray<Season> }) {
   const partnerText = check.partners
     .map((group) => {
@@ -361,55 +383,100 @@ export function GarmentRulesBreakdown({ check, seasons }: { check: GarmentCheck;
     })
     .join(" · ");
   const accent = check.accent;
-  const colorText = [
-    accent == null ? "Neutro: combina con casi todo." : accent === "multicolor" ? "Multicolor: pide lo demás neutro." : `Color protagonista: ${COLOR_FAMILY_INFO[accent].label.toLowerCase()}.`,
-    check.favorite ? "Es de tus colores favoritos." : null,
-    check.avoided ? "Tiene un color que evitas." : null,
+  const easyText = [
+    accent == null ? "Neutra: combina con casi todo." : accent === "multicolor" ? "Multicolor: pide lo demás neutro." : `Color protagonista: ${COLOR_FAMILY_INFO[accent].label.toLowerCase()}.`,
+    check.quietPattern ? "Sin estampado que compita." : "Estampado protagonista: va mejor con prendas lisas.",
+  ].join(" ");
+  const tone = check.undertone ? UNDERTONE_INFO[check.undertone].label.toLowerCase() : "";
+  const colorsText = check.avoided
+    ? `Tiene un color que evitas: no suma y resta ${points(GARMENT_ADJUSTMENTS.avoided)} punto aparte.`
+    : check.parts.colors == null
+      ? "Agrega tus colores favoritos o tu subtono en tu perfil para que cuente."
+      : [
+          check.favorite ? "Es de tus colores favoritos." : null,
+          check.flattering === true ? `Cerca de la cara favorece tu subtono ${tone}.` : null,
+          check.flattering === false ? `No es de los colores que mejor le van a tu subtono ${tone}.` : null,
+        ]
+          .filter(Boolean)
+          .join(" ") || "No es de tus colores favoritos.";
+  const fit = check.fitMatch;
+  const fitText = (() => {
+    const own = check.garmentFit ? GARMENT_FIT_LABELS[check.garmentFit].toLowerCase() : null;
+    const wanted = check.fitPreference ? FIT_PREFERENCE_LABELS[check.fitPreference].toLowerCase() : null;
+    if (fit === "igual") return `Es ${own}, como te gusta.`;
+    if (fit === "vecino") return `Es ${own} y te gusta ${wanted}: se acerca.`;
+    if (fit === "opuesto") return `Es ${own} y te gusta ${wanted}.`;
+    return "Sin corte en su ficha o sin cómo te gusta que te quede en tu perfil: no cuenta.";
+  })();
+  const styleText =
+    check.styleMatch == null
+      ? "Sin estilos en su ficha o en tu perfil: no cuenta."
+      : check.styleMatch
+        ? `Va con tu estilo (${check.sharedStyles.map((style) => STYLE_LABELS[style].toLowerCase()).join(", ")}).`
+        : "No es de tus estilos.";
+  const condition = check.condition ? GARMENT_CONDITION_INFO[check.condition] : null;
+  const conditionText = [
+    check.conditionScore != null
+      ? `${check.conditionScore}/10: ${describeConditionScore(check.conditionScore).toLowerCase()}${condition ? ` (${condition.label.toLowerCase()})` : ""}.`
+      : "Sin registrar (cuenta como buen estado): márcalo al editar la prenda.",
+    check.wornOut ? `Gastada: resta ${points(GARMENT_ADJUSTMENTS.wornOut)} punto aparte.` : null,
   ]
     .filter(Boolean)
     .join(" ");
-  const condition = check.condition ? GARMENT_CONDITION_INFO[check.condition] : null;
+  const part = (key: GarmentPartKey) => (check.parts[key] == null ? "—" : `${points(check.parts[key])} / ${points(check.maxPoints[key])}`);
 
   return (
-    <dl className="flex flex-col divide-y divide-line text-sm">
-      <Factor label="Combinaciones" value={`${points(check.parts.combos)} / ${GARMENT_PART_MAX.combos}`} detail={`Según las reglas combina con: ${partnerText}.`} />
-      <Factor
-        label="Color"
-        value={`${points(check.parts.color)} / ${GARMENT_PART_MAX.color}`}
-        danger={check.avoided}
-        detail={
-          <>
-            {accent && (
-              <span
-                aria-hidden
-                className="mr-1 inline-block size-2.5 rounded-full border border-black/15 align-[-1px]"
-                style={{ background: swatchBackground(accent) }}
-              />
-            )}
-            {colorText}
-          </>
-        }
-      />
-      <Factor
-        label="Estampado"
-        value={`${points(check.parts.pattern)} / ${GARMENT_PART_MAX.pattern}`}
-        detail={check.quietPattern ? "No compite: va con todo." : "Protagonista: va mejor con prendas lisas."}
-      />
-      <Factor
-        label="Temporada"
-        value={`${points(check.parts.season)} / ${GARMENT_PART_MAX.season}`}
-        detail={check.allYear ? "Sirve todo el año." : `Solo para ${seasons.map((season) => SEASON_LABELS[season].toLowerCase()).join(" y ")}.`}
-      />
-      <Factor
-        label="Estado"
-        value={`${points(check.parts.condition)} / ${GARMENT_PART_MAX.condition}`}
-        detail={
-          check.conditionScore != null
-            ? `${check.conditionScore}/10: ${describeConditionScore(check.conditionScore).toLowerCase()}${condition ? ` (${condition.label.toLowerCase()})` : ""}.`
-            : "Sin registrar: márcalo al editar la prenda."
-        }
-      />
-    </dl>
+    <div className="flex flex-col gap-4">
+      <div>
+        <p className="flex justify-between text-xs font-semibold uppercase tracking-wide">
+          <span>Versátil</span>
+          <span className="font-mono tabular-nums">
+            {points(check.versatility)} / {GARMENT_GROUP_MAX}
+          </span>
+        </p>
+        <dl className="mt-2 flex flex-col divide-y divide-line text-sm">
+          <Factor label="Combinaciones" value={part("combos")} detail={`Según las reglas combina con: ${partnerText}.`} />
+          <Factor
+            label="Temporada"
+            value={part("season")}
+            detail={check.allYear ? "Sirve todo el año." : `Solo para ${seasons.map((season) => SEASON_LABELS[season].toLowerCase()).join(" y ")}.`}
+          />
+          <Factor
+            label="Fácil de combinar"
+            value={part("easy")}
+            detail={
+              <>
+                {accent && (
+                  <span
+                    aria-hidden
+                    className="mr-1 inline-block size-2.5 rounded-full border border-black/15 align-[-1px]"
+                    style={{ background: swatchBackground(accent) }}
+                  />
+                )}
+                {easyText}
+              </>
+            }
+          />
+        </dl>
+      </div>
+      <div>
+        <p className="flex justify-between text-xs font-semibold uppercase tracking-wide">
+          <span>Te queda</span>
+          <span className="font-mono tabular-nums">
+            {points(check.flatters)} / {GARMENT_GROUP_MAX}
+          </span>
+        </p>
+        <dl className="mt-2 flex flex-col divide-y divide-line text-sm">
+          <Factor label="Tus colores" value={part("colors")} danger={check.avoided} detail={colorsText} />
+          <Factor label="Corte" value={part("fit")} detail={fitText} />
+          <Factor label="Tu estilo" value={part("style")} detail={styleText} />
+          <Factor label="Estado" value={part("condition")} danger={check.wornOut} detail={conditionText} />
+        </dl>
+      </div>
+      <p className="text-[11px] text-muted">
+        Lo que no aplica (por ejemplo, sin subtono en tu perfil) no cuenta: sus puntos se reparten entre lo demás de &ldquo;Te queda&rdquo;.
+      </p>
+    </div>
   );
 }
 

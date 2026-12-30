@@ -1,8 +1,17 @@
 import "server-only";
-import { describeColors, describeCondition, describeInterest, describeOccasionFit, describeProportion } from "@/lib/cabina/analysis";
-import type { RuleCheck, ScorePartKey } from "@/lib/cabina/outfit-rules";
+import {
+  describeColors,
+  describeCondition,
+  describeFormalityMix,
+  describeFormalityTarget,
+  describeInterest,
+  describeOccasionFit,
+  describePalette,
+  describeProportion,
+} from "@/lib/cabina/analysis";
+import { SCORE_ADJUSTMENTS, type RuleCheck, type ScorePartKey } from "@/lib/cabina/outfit-rules";
 import type { OutfitReviewRequest } from "@/lib/schemas/api";
-import { FORMALITIES, FORMALITY_LABELS, OCCASION_LABELS, SEASON_LABELS } from "@/lib/schemas/enums";
+import { FORMALITY_LABELS, OCCASION_LABELS, SEASON_LABELS } from "@/lib/schemas/enums";
 import { OUTFIT_SLOT_LABELS, outfitPieces, type OutfitItems } from "@/lib/schemas/outfit";
 import { FASHION_RULES } from "./fashion-rules";
 import type { CatalogEntry } from "./outfits";
@@ -16,6 +25,7 @@ ${FASHION_RULES}
 
 Cómo calificar (de 0 a 10, con un decimal):
 - Parte de la calificación de las reglas y ajústala con lo que las reglas no ven: cortes y proporciones para su cuerpo, cómo le gusta que le quede la ropa, coherencia de estilos, texturas y materiales, su tono de piel y subtono, la ocasión y la temporada.
+- La formalidad no da ni quita puntos: un outfit casual bien combinado y adecuado para la ocasión merece un 9 o un 10. No lo bajes por ser casual.
 - Tu calificación tiene que quedar dentro del rango permitido que trae la evaluación.
 - Si rompe una regla dura, dilo con claridad y explica cómo arreglarlo.
 - No tomes en cuenta si usó alguna prenda hace poco: eso no cambia cómo se ve.
@@ -46,10 +56,11 @@ export function formatReviewRequest(
 ): string {
   const { breakdown } = check;
   const names = (ids: ReadonlyArray<string>) => ids.map((id) => clip(byId.get(id)?.item.name ?? id, 40)).join(", ");
-  const averageLabel = FORMALITY_LABELS[FORMALITIES[Math.round(breakdown.averageFormality)]].toLowerCase();
   const part = (key: ScorePartKey) => `${decimal(breakdown.maxPoints[key] * (breakdown.parts[key] ?? 0))} de ${decimal(breakdown.maxPoints[key])}`;
   const occasionFit = describeOccasionFit(breakdown, names);
   const proportion = describeProportion(breakdown);
+  const palette = describePalette(breakdown, names);
+  const minus = (value: number) => `−${decimal(10 * value)}`;
   const lines: Array<string | null> = [
     "OUTFIT A ANALIZAR",
     ...outfitPieces(items).map(({ slot, id }) => {
@@ -67,19 +78,27 @@ export function formatReviewRequest(
     `- Calificación de las reglas: ${decimal(rules.grade)} de 10`,
     `- Reglas duras: ${check.ok ? "las cumple todas" : `rompe ${check.broken.join("; ")}`}`,
     `- Colores: ${describeColors(breakdown.colors)} (${part("colors")})`,
-    `- Formalidad: en promedio ${averageLabel} (${part("formality")})`,
+    `- Formalidad: ${describeFormalityMix(breakdown)} ${describeFormalityTarget(breakdown, request.formality)} (${part("formality")})`,
     occasionFit ? `- Ocasión: ${occasionFit} (${part("occasion")})` : null,
     `- Calzado: ${breakdown.hasShoes ? "sí lleva" : "no lleva"} (${part("shoes")})`,
     `- Punto de interés: ${describeInterest(breakdown)} (${part("interest")})`,
     `- Estado de la ropa: ${describeCondition(breakdown, names)} (${part("condition")})`,
+    palette ? `- Sus colores: ${palette} (${part("palette")})` : null,
     proportion ? `- Proporción: ${proportion} (${part("proportion")})` : null,
     breakdown.printedIds.length ? `- Estampados protagonistas: ${names(breakdown.printedIds)}` : null,
-    breakdown.favoriteIds.length ? `- En sus colores favoritos: ${names(breakdown.favoriteIds)}` : null,
-    breakdown.avoidedIds.length ? `- Con colores que evita: ${names(breakdown.avoidedIds)}` : null,
-    breakdown.dressy && breakdown.wornOutIds.length ? `- Gastadas para algo arreglado (−2 cada una): ${names(breakdown.wornOutIds)}` : null,
-    breakdown.dressy && breakdown.flawedIds.length ? `- Con detalles para algo arreglado (−0.8 cada una): ${names(breakdown.flawedIds)}` : null,
-    breakdown.occasionIds.discouraged.length ? `- No lucen para la ocasión (−1 cada una): ${names(breakdown.occasionIds.discouraged)}` : null,
-    breakdown.flatteringIds.length ? `- Cerca de la cara, en un color que favorece su subtono: ${names(breakdown.flatteringIds)}` : null,
+    breakdown.busyPrintIds.length
+      ? `- Estampado de más en gorra o calzado (${minus(SCORE_ADJUSTMENTS.busyPrint)} cada uno): ${names(breakdown.busyPrintIds)}`
+      : null,
+    breakdown.avoidedIds.length ? `- Con colores que evita (${minus(SCORE_ADJUSTMENTS.avoided)} cada una): ${names(breakdown.avoidedIds)}` : null,
+    breakdown.dressy && breakdown.wornOutIds.length
+      ? `- Gastadas para algo arreglado (${minus(SCORE_ADJUSTMENTS.wornOut)} cada una): ${names(breakdown.wornOutIds)}`
+      : null,
+    breakdown.dressy && breakdown.flawedIds.length
+      ? `- Con detalles para algo arreglado (${minus(SCORE_ADJUSTMENTS.flawed)} cada una): ${names(breakdown.flawedIds)}`
+      : null,
+    breakdown.occasionIds.discouraged.length
+      ? `- No lucen para la ocasión (${minus(SCORE_ADJUSTMENTS.discouraged)} cada una): ${names(breakdown.occasionIds.discouraged)}`
+      : null,
     `- Rango permitido para tu calificación: de ${decimal(rules.range.min)} a ${decimal(rules.range.max)}`,
     "",
     "Analiza este outfit.",

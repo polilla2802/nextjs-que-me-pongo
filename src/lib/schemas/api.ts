@@ -15,7 +15,7 @@ import {
   STYLES,
   UNDERTONES,
 } from "./enums";
-import { GARMENT_FITS, PATTERNS, PRINT_PLACEMENTS, type GarmentTags } from "./garment";
+import { GARMENT_FITS, MAX_GARMENT_PHOTOS, PATTERNS, PRINT_PLACEMENTS, type GarmentTags, type PhotoView } from "./garment";
 import type { GarmentReviewData } from "./garment-review";
 import { MAX_ACCESSORIES, type MissingPiece, type OutfitReviewData, type SuggestedOutfit } from "./outfit";
 
@@ -25,17 +25,48 @@ export const IMAGE_MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp"] as co
 /** ~1.5 MB de imagen en base64; el cliente comprime a 1280 px antes de enviar. */
 export const MAX_IMAGE_BASE64_LENGTH = 2_000_000;
 
-export const garmentAnalysisRequestSchema = z.object({
-  imageBase64: z
+/** La IA que llena la ficha ve todas las fotos de la prenda (la galería). */
+export const MAX_ANALYSIS_IMAGES = MAX_GARMENT_PHOTOS;
+/**
+ * Entre todas las fotos (base64), para no pasar el límite del cuerpo de la petición (~4.5 MB en Vercel).
+ * El cliente manda la principal a 1280 px y las demás reducidas (`AI_EXTRA_MAX_SIDE`).
+ */
+export const MAX_ANALYSIS_TOTAL_BASE64 = 3_600_000;
+
+const analysisImageSchema = z.object({
+  base64: z
     .string()
     .min(100, "Falta la imagen")
     .max(MAX_IMAGE_BASE64_LENGTH, "La imagen es demasiado grande")
     .regex(/^[A-Za-z0-9+/=]+$/, "La imagen debe ir en base64 sin prefijo data:"),
   mediaType: z.enum(IMAGE_MEDIA_TYPES),
 });
+
+/** Las fotos de una prenda, la principal primero. También acepta el formato anterior (una sola foto). */
+export const garmentAnalysisRequestSchema = z.preprocess(
+  (raw) => {
+    if (raw && typeof raw === "object" && !("images" in raw) && "imageBase64" in raw) {
+      const legacy = raw as { imageBase64?: unknown; mediaType?: unknown };
+      return { images: [{ base64: legacy.imageBase64, mediaType: legacy.mediaType }] };
+    }
+    return raw;
+  },
+  z.object({
+    images: z
+      .array(analysisImageSchema)
+      .min(1, "Falta la imagen")
+      .max(MAX_ANALYSIS_IMAGES, `Máximo ${MAX_ANALYSIS_IMAGES} fotos por prenda`)
+      .refine(
+        (images) => images.reduce((sum, image) => sum + image.base64.length, 0) <= MAX_ANALYSIS_TOTAL_BASE64,
+        "Las fotos pesan demasiado juntas",
+      ),
+  }),
+);
 export type GarmentAnalysisRequest = z.infer<typeof garmentAnalysisRequestSchema>;
+/** La ficha con la vista de cada foto; `photoView` (la de la principal) queda por compatibilidad. */
+export type GarmentAnalysisTags = GarmentTags & { photoView: PhotoView };
 /** `model` es el modelo que respondió (se guarda en la prenda). */
-export type GarmentAnalysisResponse = { tags: GarmentTags; model: string };
+export type GarmentAnalysisResponse = { tags: GarmentAnalysisTags; model: string };
 
 // ── La Cabina ───────────────────────────────────────────────────────────────
 
@@ -134,6 +165,8 @@ export type OutfitsResponse = {
   outfits: SuggestedOutfit[];
   missingPieces: MissingPiece[];
   note: string | null;
+  /** El clóset (ya filtrado) tenía calzado que va: entonces un outfit sin calzado rompe una regla dura. */
+  requireShoes: boolean;
   model: string;
   /** Costo aproximado de esta generación en dólares. */
   estimatedUSD: number | null;
@@ -160,6 +193,8 @@ export const outfitReviewRequestSchema = z.object({
   formality: z.enum(FORMALITIES),
   season: z.enum(SEASONS).nullable(),
   occasion: z.enum(OCCASIONS).nullable(),
+  /** Una opción de La Cabina con calzado disponible: sin calzado rompe una regla dura (igual que al armarla). */
+  requireShoes: z.boolean().optional(),
   today: z.string().regex(DATE_KEY_PATTERN),
   profile: aiProfileSchema,
   /** El clóset (fichas de texto, sin fotos), con las prendas del outfit aunque estén archivadas. */

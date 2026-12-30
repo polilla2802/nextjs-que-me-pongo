@@ -17,6 +17,7 @@ import { toAiCatalogItem } from "@/lib/cabina/catalog";
 import { HARD_RULES, SCORE_ADJUSTMENTS } from "@/lib/cabina/outfit-rules";
 import type { Garment } from "@/lib/schemas/garment";
 import { garmentFingerprint, type GarmentReview } from "@/lib/schemas/garment-review";
+import { RULES_VERSION } from "@/lib/schemas/rules-version";
 import { makeGarment } from "./fixtures";
 
 const byIdOf = (...garments: Garment[]) => new Map(garments.map((garment) => [garment.id, garment]));
@@ -43,18 +44,30 @@ describe("Analizar mi outfit", () => {
     expect(inferFormality({ accessories: [] }, byId)).toBe("casual");
   });
 
-  it("un casual limpio con calzado es impecable; sin calzado baja 1.5 puntos y lo sugiere", () => {
+  it("un casual limpio con calzado es impecable; sin calzado baja 1.4 puntos y lo sugiere", () => {
     const byId = byIdOf(tee, jeans, sneakers);
     const full = analyzeOutfit({ top: tee.id, bottom: jeans.id, footwear: sneakers.id, accessories: [] }, byId, context);
-    // No llega a 10: sin estado marcado (cuenta como usada) y el contraste suma un poco menos que un color.
-    expect(outfitGrade(full)).toBe(9.8);
+    // No llega a 10: sin estado marcado (cuenta como buen estado, no como nuevo) y el contraste suma menos que un color.
+    expect(outfitGrade(full)).toBe(9.5);
     expect(gradeVerdict(full)).toEqual({ label: "Impecable", tone: "great" });
     expect(outfitTips(full, { top: tee.id, bottom: jeans.id, footwear: sneakers.id, accessories: [] }, byId, context)).toEqual([]);
 
     const items = { top: tee.id, bottom: jeans.id, accessories: [] };
     const noShoes = analyzeOutfit(items, byId, context);
-    expect(outfitGrade(noShoes)).toBe(8.3);
-    expect(outfitTips(noShoes, items, byId, context)).toContain("Agrega calzado: sube 1.5 puntos.");
+    expect(outfitGrade(noShoes)).toBe(8.1);
+    expect(outfitTips(noShoes, items, byId, context)).toContain("Agrega calzado: sube 1.4 puntos.");
+    // En La Cabina, con calzado disponible, sin calzado rompe una regla dura.
+    const cabina = analyzeOutfit(items, byId, { ...context, requireShoes: true });
+    expect(cabina.broken).toEqual([HARD_RULES.shoes]);
+    expect(outfitTips(cabina, items, byId, context)[0]).toBe("Agrega calzado: La Cabina no deja un outfit sin zapatos si tienes unos que van.");
+  });
+
+  it("la formalidad pedida no le baja: el mismo casual califica igual si lo pides como semi casual", () => {
+    const byId = byIdOf(tee, jeans, sneakers);
+    const items = { top: tee.id, bottom: jeans.id, footwear: sneakers.id, accessories: [] };
+    expect(outfitGrade(analyzeOutfit(items, byId, { ...context, formality: "semi_casual" }))).toBe(
+      outfitGrade(analyzeOutfit(items, byId, context)),
+    );
   });
 
   it("usar las prendas hace poco no le baja a la calificación", () => {
@@ -62,7 +75,7 @@ describe("Analizar mi outfit", () => {
     const byId = byIdOf(worn, jeans, sneakers);
     const check = analyzeOutfit({ top: worn.id, bottom: jeans.id, footwear: sneakers.id, accessories: [] }, byId, context);
     expect(check.breakdown.recentIds).toEqual([worn.id]);
-    expect(outfitGrade(check)).toBe(9.8);
+    expect(outfitGrade(check)).toBe(9.5);
     expect(check.score).toBeLessThan(check.styleScore);
   });
 
@@ -83,19 +96,54 @@ describe("Analizar mi outfit", () => {
     const byId = byIdOf(plaid, floral, sneakers);
     const items = { top: plaid.id, bottom: floral.id, footwear: sneakers.id, accessories: [] };
     const check = analyzeOutfit(items, byId, context);
-    expect(outfitTips(check, items, byId, context)).toContain("Deja solo una prenda estampada: Camisa de cuadros y Shorts florales compiten.");
+    expect(outfitTips(check, items, byId, context)).toContain(
+      "Deja solo una prenda principal estampada: Camisa de cuadros y Shorts florales compiten.",
+    );
   });
 
-  it("colores que chocan: sugiere cambiar una prenda de color por una neutra", () => {
-    const green = makeGarment({ type: "playera", name: "Playera verde", colorFamilies: ["verde"] });
-    const blue = makeGarment({ type: "shorts", name: "Shorts azules", colorFamilies: ["azul"] });
-    const byId = byIdOf(green, blue, sneakers);
-    const items = { top: green.id, bottom: blue.id, footwear: sneakers.id, accessories: [] };
+  it("una gorra estampada con una playera estampada: resta poco y sugiere la gorra lisa", () => {
+    const graphic = makeGarment({ type: "playera", name: "Playera con gráfico", pattern: "grafico", colorFamilies: ["negro"] });
+    const cap = makeGarment({ type: "gorra", name: "Gorra con logo", pattern: "grafico", colorFamilies: ["negro"] });
+    const byId = byIdOf(graphic, cap, jeans, sneakers);
+    const items = { headwear: cap.id, top: graphic.id, bottom: jeans.id, footwear: sneakers.id, accessories: [] };
     const check = analyzeOutfit(items, byId, context);
-    expect(check.breakdown.colors.relation).toBe("choque");
-    expect(describeColors(check.breakdown.colors)).toBe("Verde y azul chocan entre sí.");
+    expect(check.ok).toBe(true);
     expect(outfitTips(check, items, byId, context)).toContain(
-      "Cambia Playera verde o Shorts azules por una prenda neutra (negro, blanco, gris, beige o mezclilla).",
+      "Gorra con logo también lleva estampado y compite con Playera con gráfico: en liso se vería más limpio (resta 0.5 puntos cada uno).",
+    );
+  });
+
+  it("azul y morado armonizan; una tríada se vale, pero sugiere cambiar una prenda de color por una neutra", () => {
+    const purple = makeGarment({ type: "playera", name: "Playera morada", colorFamilies: ["morado"] });
+    const blue = makeGarment({ type: "shorts", name: "Shorts azules", colorFamilies: ["azul"] });
+    const red = makeGarment({ type: "playera", name: "Playera roja", colorFamilies: ["rojo"] });
+    const yellow = makeGarment({ type: "shorts", name: "Shorts amarillos", colorFamilies: ["amarillo"] });
+    const byId = byIdOf(purple, blue, red, yellow, sneakers);
+
+    const analogous = { top: purple.id, bottom: blue.id, footwear: sneakers.id, accessories: [] };
+    const harmonious = analyzeOutfit(analogous, byId, context);
+    expect(harmonious.breakdown.colors.relation).toBe("analogos");
+    expect(describeColors(harmonious.breakdown.colors)).toBe("Morado y azul son vecinos en el círculo cromático: armonizan.");
+    expect(outfitTips(harmonious, analogous, byId, context).some((tip) => tip.includes("neutra"))).toBe(false);
+
+    const triad = { top: red.id, bottom: yellow.id, footwear: sneakers.id, accessories: [] };
+    const bold = analyzeOutfit(triad, byId, context);
+    expect(bold.breakdown.colors.relation).toBe("triada");
+    expect(describeColors(bold.breakdown.colors)).toBe("Rojo y amarillo forman una tríada: se vale, pero es arriesgado.");
+    expect(outfitTips(bold, triad, byId, context)).toContain(
+      "Cambia Playera roja o Shorts amarillos por una prenda neutra (negro, blanco, gris, beige o mezclilla).",
+    );
+    expect(outfitGrade(bold)).toBeLessThan(outfitGrade(harmonious));
+  });
+
+  it("niveles vecinos: lo dice y no rompe la regla", () => {
+    const loafers = makeGarment({ type: "mocasines", name: "Mocasines cafés", formality: "semi_casual", colorFamilies: ["marron"] });
+    const byId = byIdOf(tee, jeans, loafers);
+    const items = { top: tee.id, bottom: jeans.id, footwear: loafers.id, accessories: [] };
+    const check = analyzeOutfit(items, byId, context);
+    expect(check.ok).toBe(true);
+    expect(outfitTips(check, items, byId, context)).toContain(
+      "Mocasines cafés es semi casual y lo demás casual: se vale, pero del mismo nivel se vería más parejo.",
     );
   });
 
@@ -148,10 +196,17 @@ describe("Analizar mi outfit", () => {
     expect(gradeColor(7.8, false)).toBe("red");
   });
 
-  it("calificación del estilista de una prenda: solo si corresponde a como está ahora", () => {
-    const review = { grade: 8.2, verdict: "Muy versátil", fingerprint: garmentFingerprint(toAiCatalogItem(tee)) } as GarmentReview;
+  it("calificación del estilista de una prenda: solo si corresponde a como está ahora y a las reglas de ahora", () => {
+    const review = {
+      grade: 8.2,
+      verdict: "Muy versátil",
+      fingerprint: garmentFingerprint(toAiCatalogItem(tee)),
+      rulesVersion: RULES_VERSION,
+    } as GarmentReview;
     expect(currentGarmentReview({ ...tee, analysis: review })?.grade).toBe(8.2);
     expect(currentGarmentReview({ ...tee, analysis: review, name: "Playera blanca nueva" })).toBeNull();
     expect(currentGarmentReview({ ...tee, analysis: null })).toBeNull();
+    // Uno hecho con las reglas de antes ya no se muestra como vigente (se puede volver a pedir).
+    expect(currentGarmentReview({ ...tee, analysis: { ...review, rulesVersion: RULES_VERSION - 1 } })).toBeNull();
   });
 });

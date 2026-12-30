@@ -73,8 +73,8 @@ export const RETIRE_DESTINATION_INFO: Readonly<Record<RetireDestination, { label
 export type GarmentRetirement = { destination: RetireDestination; date: string };
 
 /**
- * Fotos por prenda (galería, como en la tienda). La galería es solo para la persona:
- * la IA (etiquetas, outfits) y el try-on usan únicamente la foto principal, para no gastar créditos.
+ * Fotos por prenda (galería, como en la tienda). La IA que llena la ficha las ve todas (un estampado puede ir
+ * atrás); La Cabina y el estilista solo usan la ficha de texto, y el try-on, la foto principal.
  */
 export const MAX_GARMENT_PHOTOS = 6;
 
@@ -101,11 +101,11 @@ export const MAX_STYLES = 3;
 const HEX = /^#[0-9A-F]{6}$/i;
 
 /**
- * Lo que Claude devuelve al analizar la foto principal de una prenda (salida estructurada).
+ * Lo que Claude devuelve al analizar las fotos de una prenda (salida estructurada).
  * Sin límites de longitud en el esquema: el servidor recorta después.
  */
 export const garmentTagsSchema = z.object({
-  isGarment: z.boolean().describe("true si la foto muestra UNA prenda o accesorio de vestir"),
+  isGarment: z.boolean().describe("true si las fotos muestran UNA prenda o accesorio de vestir"),
   rejectionReason: z
     .string()
     .nullable()
@@ -124,7 +124,9 @@ export const garmentTagsSchema = z.object({
   styles: z.array(z.enum(STYLES)),
   material: z.string().nullable().describe("Material probable en español, o null si no se distingue"),
   fit: z.enum(GARMENT_FITS).nullable(),
-  photoView: z.enum(PHOTO_VIEWS).describe("Desde dónde se tomó la foto"),
+  photoViews: z
+    .array(z.enum(PHOTO_VIEWS))
+    .describe("Desde dónde se tomó cada foto, una por foto y en el orden en que llegaron"),
   printPlacement: z.enum(PRINT_PLACEMENTS),
   description: z.string().describe("Una o dos frases en español: cómo es y cómo se usa"),
 });

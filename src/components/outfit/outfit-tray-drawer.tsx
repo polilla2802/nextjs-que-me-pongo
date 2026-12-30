@@ -12,7 +12,7 @@ import { useToday } from "@/lib/client/use-today";
 import { useGarments } from "@/lib/data/garments-context";
 import { saveOutfit } from "@/lib/data/outfits";
 import { useAuth } from "@/lib/firebase/auth-context";
-import { GARMENT_CATEGORY_LABELS, type Formality, type GarmentCategory, type Season } from "@/lib/schemas/enums";
+import { GARMENT_CATEGORY_LABELS, type Formality, type GarmentCategory, type Occasion, type Season } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
 import {
   defaultOutfitTitle,
@@ -66,6 +66,7 @@ export function OutfitTrayDrawer() {
   // Para qué se analiza y se guarda el outfit; null = la formalidad que sugieren sus prendas.
   const [formality, setFormality] = useState<Formality | null>(null);
   const [season, setSeason] = useState<Season | null>(null);
+  const [occasion, setOccasion] = useState<Occasion | null>(null);
   // El último análisis del estilista: se guarda con el outfit si sigue correspondiendo a la charola.
   const [review, setReview] = useState<OutfitReview | null>(null);
 
@@ -83,6 +84,7 @@ export function OutfitTrayDrawer() {
   function resetOccasion() {
     setFormality(null);
     setSeason(null);
+    setOccasion(null);
     setReview(null);
   }
 
@@ -102,7 +104,8 @@ export function OutfitTrayDrawer() {
         items: tray.items,
         formality: savedFormality,
         season,
-        analysis: review && reviewMatches(review, tray.items, savedFormality, season) ? review : null,
+        occasion,
+        analysis: review && reviewMatches(review, tray.items, savedFormality, season, occasion) ? review : null,
       });
       setTitle("");
       setResult({ kind: "saved", text: "Outfit guardado.", signature, outfitId, title: savedTitle, formality: savedFormality });
@@ -250,8 +253,10 @@ export function OutfitTrayDrawer() {
             items={tray.items}
             formality={formality}
             season={season}
+            occasion={occasion}
             onFormalityChange={setFormality}
             onSeasonChange={setSeason}
+            onOccasionChange={setOccasion}
             review={review}
             onReview={setReview}
           />

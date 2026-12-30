@@ -9,8 +9,11 @@ import {
   canAnalyze,
   describeColors,
   describeCondition,
+  describeFormalityMix,
+  describeFormalityTarget,
   describeInterest,
   describeOccasionFit,
+  describePalette,
   describeProportion,
   formatGrade,
   gradeColor,
@@ -22,17 +25,7 @@ import {
 } from "@/lib/cabina/analysis";
 import { SCORE_ADJUSTMENTS, type RuleCheck, type ScorePartKey } from "@/lib/cabina/outfit-rules";
 import { useProfile } from "@/lib/data/profile-context";
-import {
-  COLOR_FAMILY_INFO,
-  FORMALITIES,
-  FORMALITY_LABELS,
-  OCCASION_LABELS,
-  SEASON_LABELS,
-  UNDERTONE_INFO,
-  type Formality,
-  type Occasion,
-  type Season,
-} from "@/lib/schemas/enums";
+import { COLOR_FAMILY_INFO, FORMALITY_LABELS, OCCASION_LABELS, SEASON_LABELS, type Formality, type Occasion, type Season } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
 import type { OutfitItems } from "@/lib/schemas/outfit";
 import type { ProfileDraft } from "@/lib/schemas/profile";
@@ -48,17 +41,6 @@ function points(value: number, signed = false): string {
   return rounded > 0 ? `+${text}` : rounded < 0 ? `−${text}` : "0";
 }
 
-/** Qué tan cerca quedan sus prendas de la formalidad para la que se califica. */
-function describeFormality(average: number, target: Formality): string {
-  const wanted = FORMALITY_LABELS[target].toLowerCase();
-  const diff = average - FORMALITIES.indexOf(target);
-  if (diff === 0) return `Sus prendas van justo con ${wanted}.`;
-  const direction = diff < 0 ? "formales" : "casuales";
-  if (Math.abs(diff) < 1) return `Sus prendas quedan un poco más ${direction} que ${wanted}.`;
-  const averageLabel = FORMALITY_LABELS[FORMALITIES[Math.round(average)]].toLowerCase();
-  return `En promedio sus prendas son ${averageLabel}: más ${direction} que ${wanted}.`;
-}
-
 /** La calificación de las reglas de moda (sin IA) para estas prendas, formalidad, temporada y ocasión. */
 export function useRulesCheck(
   items: OutfitItems,
@@ -67,14 +49,16 @@ export function useRulesCheck(
   season: Season | null,
   today: string,
   occasion: Occasion | null = null,
+  /** Solo en La Cabina: si había calzado que va, un outfit sin calzado rompe una regla dura. */
+  requireShoes = false,
 ): { target: Formality; check: RuleCheck | null } {
   const profileState = useProfile();
   const profile = profileState.status === "ready" ? profileState.profile : NO_PROFILE;
   const target = formality ?? inferFormality(items, byId);
   const ready = canAnalyze(items, byId);
   const check = useMemo(
-    () => (ready ? analyzeOutfit(items, byId, { formality: target, season, occasion, today, profile }) : null),
-    [ready, items, byId, target, season, occasion, today, profile],
+    () => (ready ? analyzeOutfit(items, byId, { formality: target, season, occasion, today, profile, requireShoes }) : null),
+    [ready, items, byId, target, season, occasion, today, profile, requireShoes],
   );
   return { target, check };
 }
@@ -100,6 +84,7 @@ export function RulesBreakdown({
   const part = (key: ScorePartKey) => `${points(breakdown.maxPoints[key] * (breakdown.parts[key] ?? 0))} / ${points(breakdown.maxPoints[key])}`;
   const occasionDetail = describeOccasionFit(breakdown, names);
   const proportionDetail = describeProportion(breakdown);
+  const paletteDetail = describePalette(breakdown, names);
 
   return (
     <div className="flex flex-col gap-4">
@@ -124,7 +109,11 @@ export function RulesBreakdown({
             </>
           }
         />
-        <Factor label="Formalidad" value={part("formality")} detail={describeFormality(breakdown.averageFormality, target)} />
+        <Factor
+          label="Formalidad"
+          value={part("formality")}
+          detail={`${describeFormalityMix(breakdown)} ${describeFormalityTarget(breakdown, target)}`}
+        />
         {occasionDetail && (
           <Factor
             label={`Ocasión: ${OCCASION_LABELS[breakdown.occasion!]}`}
@@ -136,14 +125,8 @@ export function RulesBreakdown({
         <Factor label="Calzado" value={part("shoes")} detail={breakdown.hasShoes ? "Lleva calzado." : "Sin calzado: el outfit se ve incompleto."} />
         <Factor label="Punto de interés" value={part("interest")} detail={describeInterest(breakdown)} />
         <Factor label="Estado de la ropa" value={part("condition")} danger={breakdown.dressy && breakdown.wornOutIds.length > 0} detail={describeCondition(breakdown, names)} />
+        {paletteDetail && <Factor label="Tus colores" value={part("palette")} detail={paletteDetail} />}
         {proportionDetail && <Factor label="Proporción" value={part("proportion")} detail={proportionDetail} />}
-        {breakdown.favoriteIds.length > 0 && (
-          <Factor
-            label="Tus colores"
-            value={points(10 * SCORE_ADJUSTMENTS.favorite * Math.min(2, breakdown.favoriteIds.length), true)}
-            detail={`${names(breakdown.favoriteIds)}: en tus colores favoritos.`}
-          />
-        )}
         {breakdown.avoidedIds.length > 0 && (
           <Factor
             label="Colores que evitas"
@@ -176,11 +159,12 @@ export function RulesBreakdown({
             detail={`${names(breakdown.occasionIds.discouraged)}.`}
           />
         )}
-        {breakdown.flatteringIds.length > 0 && breakdown.undertone && (
+        {breakdown.busyPrintIds.length > 0 && (
           <Factor
-            label="Tu subtono"
-            value={points(10 * SCORE_ADJUSTMENTS.undertone, true)}
-            detail={`${names(breakdown.flatteringIds)}: un color que le va a tu subtono ${UNDERTONE_INFO[breakdown.undertone].label.toLowerCase()}, cerca de la cara.`}
+            label="Estampado de más"
+            value={points(-10 * SCORE_ADJUSTMENTS.busyPrint * breakdown.busyPrintIds.length, true)}
+            danger
+            detail={`${names(breakdown.busyPrintIds)}: junto a otro estampado compite un poco (no rompe la regla, pero resta).`}
           />
         )}
       </dl>
@@ -262,7 +246,7 @@ export function RulesCheck({
       </div>
       <div className="flex flex-col gap-4 p-4">
         {!formality && (
-          <p className="-mt-1 text-xs text-muted">Por sus prendas se califica como {FORMALITY_LABELS[target].toLowerCase()}: no tiene una formalidad elegida.</p>
+          <p className="-mt-1 text-xs text-muted">Por sus prendas se revisa como {FORMALITY_LABELS[target].toLowerCase()}: no tiene una formalidad elegida.</p>
         )}
         <RulesBreakdown check={check} items={items} byId={byId} target={target} />
         <p className="text-[11px] text-muted">Sin IA y sin costo. Al guardar, el estilista puede volver a analizarlo a fondo.</p>

@@ -7,18 +7,24 @@ temporada. Después te los "pone" en una foto tuya.
 ## Qué hace
 
 - **Clóset como tienda:** cuadrícula de prendas con filtros por color, tipo, talla, formalidad, temporada y
-  estilo, búsqueda y orden. Cada prenda tiene hasta 6 fotos; la IA solo usa la principal.
+  estilo, búsqueda y orden. Cada prenda tiene hasta 6 fotos: la IA que llena la ficha las ve todas (un estampado
+  puede ir atrás) y el probador usa la principal.
 - **Estado de la prenda:** lo marcas tú como nueva, usada o vieja y, si quieres afinarlo, con una calificación del
   1 al 10. Si la tiene, esa manda (sin ella: nueva = 10, usada = 8, vieja = 4). 4 o menos cuenta como gastada y 5 o
-  6 como «con detalles». Cuenta en la calificación de la prenda, en la de los outfits (en algo arreglado una gastada
-  resta 2 puntos y una con detalles 0.8) y en la depuración.
-- **Alta de prendas con IA:** tomas la foto y Claude (Haiku) llena la ficha: tipo, colores, formalidad,
-  temporada, estampado, ocasiones y estilo. Tú la corriges antes de guardar.
+  6 como «con detalles». Cuenta en la calificación de la prenda (en «te queda»), en la de los outfits (en algo
+  arreglado una gastada resta 2 puntos y una con detalles 0.8) y en la depuración.
+- **Alta de prendas con IA:** tomas las fotos (frente, espalda, detalles) y Claude (Haiku) llena la ficha viéndolas
+  todas: tipo, colores, formalidad, temporada, estampado y dónde va (frente, espalda o los dos), la vista de cada
+  foto, ocasiones y estilo. Tú la corriges antes de guardar; si agregas fotos después, puede volver a analizarla.
+  Las ocasiones a las que un tipo nunca va (unos pants al trabajo) ni se ofrecen.
 - **La Cabina:** eliges formalidad, temporada y ocasión, y Claude (Sonnet) propone outfits con tu clóset. Las
   reglas de moda del código (`src/lib/cabina/outfit-rules.ts`) filtran el clóset antes (temporada, formalidad y
   lo que no va con la ocasión), descartan los que rompen una regla dura y eligen los 3 mejores. La calificación
-  cuenta colores, formalidad, ocasión, calzado, un punto de interés, el estado de la ropa y la proporción; el
-  clima y la rotación solo desempatan.
+  mide qué tan bien se ve, no qué tan formal es (un casual bien combinado puede sacar 10): cuenta los colores (con
+  el círculo cromático de los pintores, el de moda), que las prendas vayan parejas en formalidad, la ocasión, el
+  calzado, un punto de interés, tus colores (favoritos y subtono), el estado de la ropa y la proporción. Una gorra o
+  un calzado estampado con otro estampado resta poco; dos prendas principales estampadas rompen una regla dura. La
+  formalidad pedida, el clima y la rotación solo desempatan al elegir.
 - **Clima:** con la ciudad de tu perfil, o con «Usar mi ubicación» (redondeada a ~1 km, solo esa vez y sin
   guardarla), La Cabina consulta el pronóstico de hoy o mañana en [Open-Meteo](https://open-meteo.com/): elige
   la temporada, avisa si va a llover o a hacer frío y le pasa el clima a Claude. A Claude solo le llegan los
@@ -27,7 +33,10 @@ temporada. Después te los "pone" en una foto tuya.
   Nada cambia solo. La Cabina no usa lo que está en la lavandería y el estilista no lo propone en sus outfits,
   pero sí lo cuenta en la calificación de una prenda (sigue siendo tuya).
 - **El estilista:** analiza un outfit o una prenda y le pone calificación, con las reglas de moda como base.
-  De una prenda, también propone outfits con tu clóset.
+  De una prenda, también propone outfits con tu clóset. La calificación de una prenda va mitad por qué tan versátil
+  es (con cuántas prendas de tu clóset combina, si sirve todo el año, qué tan fácil se combina) y mitad por qué tan
+  bien te queda (tus colores y tu subtono, el corte que te gusta, tus estilos y su estado). Si cambian las reglas
+  (`RULES_VERSION`), los análisis de antes quedan marcados como de antes y se pueden volver a pedir.
 - **Depurar:** las reglas (gratis) marcan las prendas que vale la pena revisar: viejas, sin usar en meses, que
   combinan con poco, repetidas o de un color que evitas (las favoritas, las que usas y las que salen en tus outfits
   quedan protegidas, salvo las viejas). El estilista (Claude Sonnet, solo fichas de texto) opina si depurar cada una,
@@ -167,6 +176,6 @@ scripts/               prueba de FASHN y generador de íconos
   siguientes, menos, porque reusan la caché del perfil y el clóset.
 - **Depurar con el estilista (Claude Sonnet):** unos 44 centavos (medido con un clóset de 9 prendas y 4 por
   revisar); las reglas que marcan qué revisar son gratis.
-- **Etiquetar una prenda (Claude Haiku):** menos de 2 centavos.
+- **Etiquetar una prenda (Claude Haiku):** de 1 a 2 centavos, según cuántas fotos tenga (las extra van reducidas).
 - **Clima (Open-Meteo):** gratis para uso no comercial; pide citar la fuente, y la tarjeta del clima la cita.
 - **Firebase:** el nivel gratuito alcanza para uso personal.

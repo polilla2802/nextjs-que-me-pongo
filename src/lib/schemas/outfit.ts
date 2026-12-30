@@ -11,6 +11,7 @@ import {
   type Season,
 } from "./enums";
 import { textList, timestampToDate } from "./common";
+import { RULES_VERSION } from "./rules-version";
 
 /** Lugares del outfit, en el orden en que se muestran (de la cabeza a los pies). */
 export const OUTFIT_SLOTS = ["headwear", "outerwear", "top", "onepiece", "bottom", "footwear"] as const;
@@ -168,10 +169,13 @@ export type OutfitReviewData = AiOutfitReview & {
   rulesGrade: number;
   rulesOk: boolean;
   broken: string[];
-  /** Para qué prendas, formalidad y temporada se hizo (si cambian, el análisis es de una versión anterior). */
+  /** Para qué prendas, formalidad, temporada y ocasión se hizo (si cambian, el análisis es de una versión anterior). */
   signature: string;
   formality: Formality;
   season: Season | null;
+  occasion: Occasion | null;
+  /** Con qué versión de las reglas se calificó (ver `RULES_VERSION`). */
+  rulesVersion: number;
   model: string;
   estimatedUSD: number | null;
 };
@@ -214,19 +218,40 @@ const storedReviewSchema = z.object({
   signature: z.string(),
   formality: z.enum(FORMALITIES),
   season: z.enum(SEASONS).nullable().catch(null),
+  occasion: z.enum(OCCASIONS).nullable().catch(null),
+  // Los análisis de antes de que existiera la versión son de las primeras reglas.
+  rulesVersion: z.number().int().catch(1),
   model: z.string().catch(""),
   estimatedUSD: z.number().nullable().catch(null),
   analyzedAt: timestampToDate,
 });
 
-/** ¿El análisis corresponde a estas prendas, formalidad y temporada? */
-export function reviewMatches(
-  review: Pick<OutfitReview, "signature" | "formality" | "season">,
+/** Por qué un análisis ya no corresponde a lo que se ve: cambiaron las prendas, las reglas o para qué se califica. */
+export type ReviewMismatch = "prendas" | "reglas" | "peticion";
+
+/** null si el análisis corresponde a estas prendas, formalidad, temporada y ocasión, y a las reglas de ahora. */
+export function reviewMismatch(
+  review: Pick<OutfitReview, "signature" | "formality" | "season" | "occasion" | "rulesVersion">,
   items: OutfitItems,
   formality: Formality,
   season: Season | null,
+  occasion: Occasion | null,
+): ReviewMismatch | null {
+  if (review.signature !== outfitSignature(items)) return "prendas";
+  if (review.rulesVersion !== RULES_VERSION) return "reglas";
+  if (review.formality !== formality || review.season !== season || (review.occasion ?? null) !== (occasion ?? null)) return "peticion";
+  return null;
+}
+
+/** ¿El análisis corresponde a estas prendas, formalidad, temporada y ocasión, y a las reglas de ahora? */
+export function reviewMatches(
+  review: Pick<OutfitReview, "signature" | "formality" | "season" | "occasion" | "rulesVersion">,
+  items: OutfitItems,
+  formality: Formality,
+  season: Season | null,
+  occasion: Occasion | null,
 ): boolean {
-  return review.signature === outfitSignature(items) && review.formality === formality && review.season === season;
+  return reviewMismatch(review, items, formality, season, occasion) == null;
 }
 
 const savedOutfitSchema = z.object({

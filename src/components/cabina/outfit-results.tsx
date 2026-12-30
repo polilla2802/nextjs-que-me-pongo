@@ -150,7 +150,7 @@ export function OutfitResults({
     () =>
       response.outfits.map((option) => {
         const review = reviews[outfitSignature(option.items)];
-        if (review && reviewMatches(review, option.items, request.formality, request.season)) {
+        if (review && reviewMatches(review, option.items, request.formality, request.season, request.occasion)) {
           return { value: review.grade, ok: review.rulesOk, byStylist: true };
         }
         const check = analyzeOutfit(option.items, byId, {
@@ -159,10 +159,12 @@ export function OutfitResults({
           occasion: request.occasion,
           today,
           profile: profile ?? {},
+          // Igual que al armarlas: si había calzado que va, una opción sin calzado rompe una regla dura.
+          requireShoes: response.requireShoes,
         });
         return { value: outfitGrade(check), ok: check.ok, byStylist: false };
       }),
-    [response.outfits, reviews, byId, request.formality, request.season, request.occasion, today, profile],
+    [response.outfits, response.requireShoes, reviews, byId, request.formality, request.season, request.occasion, today, profile],
   );
   const index = Math.min(active, response.outfits.length - 1);
   const outfit = response.outfits[index];
@@ -304,6 +306,7 @@ export function OutfitResults({
             formality={request.formality}
             season={request.season}
             occasion={request.occasion}
+            requireShoes={response.requireShoes}
             review={reviews[signature] ?? null}
             onReview={(review) => onReview(outfit, review)}
             actionLabel="Analizar esta opción"

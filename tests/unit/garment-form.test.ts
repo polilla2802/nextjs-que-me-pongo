@@ -30,7 +30,7 @@ const TAGS: GarmentTags = {
   styles: ["streetwear", "urbano", "casual", "deportivo"],
   material: "Algodón",
   fit: "holgado",
-  photoView: "espalda",
+  photoViews: ["espalda"],
   printPlacement: "espalda",
   description: "Sudadera con estampado en la espalda.",
 };

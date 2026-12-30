@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
-import { analyzeGarmentPhoto, describeAiError } from "@/lib/client/ai-fetch";
+import { analyzeGarmentPhotos, describeAiError } from "@/lib/client/ai-fetch";
 import { base64ToDataUrl, ImagePrepError, prepareGarmentImage, type PreparedImage } from "@/lib/client/image";
 import { createGarment, describeSaveError } from "@/lib/data/garments";
 import { useProfile } from "@/lib/data/profile-context";
@@ -35,7 +35,7 @@ type DraftPhoto = {
   status: "preparing" | "ready";
   image: PreparedImage | null;
   view: PhotoView;
-  /** De dónde salió la vista: la IA (solo la principal), una suposición o la persona. */
+  /** De dónde salió la vista: la IA, una suposición o la persona. */
   viewSource: "ai" | "guess" | "user";
 };
 
@@ -44,10 +44,12 @@ type DraftStatus = "preparing" | "analyzing" | "review" | "rejected" | "failed" 
 type Draft = {
   key: string;
   status: DraftStatus;
-  /** Galería de la prenda; la primera foto lista es la principal (la que ve la IA). */
+  /** Galería de la prenda; la primera foto lista es la principal. La IA las ve todas al llenar la ficha. */
   photos: DraftPhoto[];
   values: GarmentFormValues | null;
   aiModel: string | null;
+  /** Las fotos que vio la IA al llenar la ficha: si agregas otras, se ofrece volver a analizar. */
+  analyzedKeys: string[] | null;
   /** Motivo de rechazo de la IA o mensaje de error. */
   note: string | null;
   /** Aviso sobre fotos que no se pudieron leer. */
@@ -100,9 +102,20 @@ function readyPhotos(draft: Draft): DraftPhoto[] {
   return draft.photos.filter((photo) => photo.status === "ready" && photo.image);
 }
 
+/** Lo que la IA no llena: se queda al volver a analizar. */
+function keptOnReanalysis(values: GarmentFormValues): Partial<GarmentFormValues> {
+  return { size: values.size, brand: values.brand, priceMXN: values.priceMXN, condition: values.condition, conditionScore: values.conditionScore };
+}
+
+/** Fotos de la prenda que no vio la IA al llenar la ficha. */
+function photosAfterAnalysis(draft: Draft): number {
+  if (!draft.analyzedKeys) return 0;
+  return readyPhotos(draft).filter((photo) => !draft.analyzedKeys!.includes(photo.key)).length;
+}
+
 /**
- * Alta de prendas: fotos → compresión → etiquetas de la IA (solo con la foto principal)
- * → revisión → Storage + Firestore. Cada prenda puede tener varias fotos (frente, espalda, detalles).
+ * Alta de prendas: fotos → compresión → etiquetas de la IA (con todas las fotos de la prenda, por si el estampado va
+ * atrás) → revisión → Storage + Firestore. Cada prenda puede tener varias fotos (frente, espalda, detalles).
  */
 export function AddGarments() {
   const user = useCurrentUser();
@@ -117,6 +130,11 @@ export function AddGarments() {
   const queue = useRef<Array<{ draftKey: string; items: Array<{ key: string; file: File }> }>>([]);
   const running = useRef(0);
   const discarded = useRef(new Set<string>());
+  // Las prendas como están ahora, para el trabajo que termina después (preparar fotos tarda).
+  const draftsRef = useRef(drafts);
+  useEffect(() => {
+    draftsRef.current = drafts;
+  }, [drafts]);
 
   const pending = drafts.filter((draft) => draft.status !== "saved");
   const savedCount = drafts.length - pending.length;
@@ -155,47 +173,74 @@ export function AddGarments() {
     }));
   }
 
-  /** La IA etiqueta la prenda viendo solo la foto principal. */
-  async function analyze(draftKey: string, main: { key: string; image: PreparedImage }) {
-    if (discarded.current.has(draftKey)) return;
+  /**
+   * La IA llena la ficha viendo todas las fotos (la principal primero). Al volver a analizar se quedan la talla, la
+   * marca, el precio y el estado, que la IA no llena.
+   */
+  async function analyze(draftKey: string, photos: ReadonlyArray<{ key: string; image: PreparedImage }>) {
+    if (discarded.current.has(draftKey) || !photos.length) return;
     patchDraft(draftKey, { status: "analyzing", note: null });
     try {
-      const { tags, model } = await analyzeGarmentPhoto(main.image);
-      const values = formValuesFromTags(tags, defaultSizeFor(tags.category, sizes));
+      const { tags, model, analyzed } = await analyzeGarmentPhotos(photos.map((photo) => photo.image));
+      const seen = photos.slice(0, analyzed).map((photo) => photo.key);
+      const fresh = formValuesFromTags(tags, defaultSizeFor(tags.category, sizes));
       updateDraft(draftKey, (draft) => ({
         ...draft,
         photos: reguessViews(
-          draft.photos.map((photo) =>
-            photo.key === main.key && photo.viewSource !== "user" ? { ...photo, view: tags.photoView, viewSource: "ai" } : photo,
-          ),
+          draft.photos.map((photo) => {
+            const view = tags.photoViews[seen.indexOf(photo.key)];
+            return view && photo.viewSource !== "user" ? { ...photo, view, viewSource: "ai" } : photo;
+          }),
         ),
-        values,
+        values: draft.values && draft.aiModel ? { ...fresh, ...keptOnReanalysis(draft.values) } : fresh,
+        analyzedKeys: seen,
         aiModel: model,
         status: tags.isGarment ? "review" : "rejected",
         note: tags.isGarment ? null : (tags.rejectionReason ?? "No parece una prenda."),
       }));
     } catch (error) {
-      patchDraft(draftKey, { status: "failed", note: describeAiError(error) });
+      updateDraft(draftKey, (draft) =>
+        // Si ya tenía ficha (volver a analizar), no se pierde: solo se avisa.
+        draft.values && draft.aiModel
+          ? { ...draft, status: "review", note: describeAiError(error) }
+          : { ...draft, status: "failed", note: describeAiError(error) },
+      );
     }
   }
 
-  /** Prepara las fotos de una prenda en orden; la primera que quede lista se manda a la IA. */
+  /** Analiza con las fotos que estén listas ahora. */
+  function reanalyze(draft: Draft) {
+    void analyze(
+      draft.key,
+      readyPhotos(draft).map((photo) => ({ key: photo.key, image: photo.image! })),
+    );
+  }
+
+  /** Prepara todas las fotos de una prenda en orden y luego la IA las ve juntas. */
   async function processDraft(draftKey: string, items: Array<{ key: string; file: File }>) {
-    let analysis: Promise<void> | null = null;
+    const prepared = new Map<string, PreparedImage>();
     let firstError: string | null = null;
     for (const item of items) {
       if (discarded.current.has(draftKey)) return;
       try {
         const image = await prepareGarmentImage(item.file);
+        prepared.set(item.key, image);
         patchPhoto(draftKey, item.key, { status: "ready", image });
-        analysis ??= analyze(draftKey, { key: item.key, image });
       } catch (error) {
         const message = error instanceof ImagePrepError ? error.message : "No se pudo leer la foto.";
         firstError ??= message;
         dropPhoto(draftKey, item.key, items.length > 1 ? `Una foto no se pudo leer: ${message}` : message);
       }
     }
-    if (analysis) await analysis;
+    if (discarded.current.has(draftKey)) return;
+    // En el orden de ahora: mientras se preparaban, la persona pudo cambiar la principal o quitar fotos.
+    const latest = draftsRef.current.find((draft) => draft.key === draftKey)?.photos ?? [];
+    const inOrder = latest.flatMap((photo) => {
+      const image = photo.image ?? prepared.get(photo.key);
+      return image ? [{ key: photo.key, image }] : [];
+    });
+    const photos = inOrder.length ? inOrder : items.flatMap((item) => (prepared.has(item.key) ? [{ key: item.key, image: prepared.get(item.key)! }] : []));
+    if (photos.length) await analyze(draftKey, photos);
     else patchDraft(draftKey, { status: "failed", note: firstError ?? "No se pudo leer la foto.", photoNote: null });
   }
 
@@ -228,6 +273,7 @@ export function AddGarments() {
         photos,
         values: null,
         aiModel: null,
+        analyzedKeys: null,
         note: null,
         photoNote: null,
         errors: {},
@@ -363,7 +409,7 @@ export function AddGarments() {
           <span className="text-ink">Agregar prendas</span>
         </nav>
         <h1 className="mt-1 font-display text-2xl font-extrabold uppercase tracking-wide md:text-3xl">Agregar prendas</h1>
-        <p className="mt-1 text-sm text-muted">La IA llena la ficha con la foto principal; tú la revisas antes de guardar.</p>
+        <p className="mt-1 text-sm text-muted">La IA llena la ficha viendo todas las fotos de la prenda; tú la revisas antes de guardar.</p>
       </div>
 
       <section
@@ -388,7 +434,8 @@ export function AddGarments() {
               <Images className="size-5 shrink-0" /> Elegiste {pendingFiles.length} fotos. ¿Son de la misma prenda?
             </p>
             <p className="text-sm text-muted">
-              Por ejemplo, el frente y la espalda de una playera. La primera foto será la principal (la que ve la IA).
+              Por ejemplo, el frente y la espalda de una playera. La IA las ve todas (así nota un estampado atrás) y la primera
+              será la principal.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => groupPending(true)}>
@@ -497,10 +544,7 @@ export function AddGarments() {
           onEdit={(patch) => editValues(current.key, patch)}
           onSave={() => void save(current)}
           onDiscard={() => discard(current.key)}
-          onRetry={() => {
-            const main = readyPhotos(current)[0];
-            if (main?.image) void analyze(current.key, { key: main.key, image: main.image });
-          }}
+          onRetry={() => reanalyze(current)}
           onFillManually={() =>
             patchDraft(current.key, {
               status: "review",
@@ -540,6 +584,7 @@ type ReviewProps = {
   onEdit: (patch: Partial<GarmentFormValues>) => void;
   onSave: () => void;
   onDiscard: () => void;
+  /** Volver a llenar la ficha con la IA (después de un error o al agregar fotos). */
   onRetry: () => void;
   onFillManually: () => void;
   onAddPhotos: (files: File[]) => void;
@@ -568,6 +613,8 @@ function DraftReview({
   const index = Math.min(photoIndex, Math.max(0, ready.length - 1));
   const shown = ready[index];
   const canEditPhotos = draft.status !== "saving" && draft.status !== "failed";
+  const unseenPhotos = draft.status === "review" ? photosAfterAnalysis(draft) : 0;
+  const seenCount = draft.analyzedKeys?.length ?? 0;
 
   return (
     <section aria-label="Revisar prenda" className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-10">
@@ -586,7 +633,7 @@ function DraftReview({
             onIndexChange={setPhotoIndex}
             alt="Foto de la prenda"
             overlay={
-              working && index === 0 ? (
+              draft.status === "analyzing" ? (
                 <div aria-hidden className="scan-overlay pointer-events-none absolute inset-0">
                   <span className="scan-line" />
                 </div>
@@ -631,7 +678,8 @@ function DraftReview({
               {draft.status === "preparing" ? "Preparando las fotos…" : "Analizando la prenda…"}
             </p>
             <p className="text-sm text-muted">
-              La IA identifica el tipo, los colores, la formalidad y la ocasión con la foto principal. Tarda unos segundos.
+              La IA identifica el tipo, los colores, el estampado (al frente o atrás), la formalidad y las ocasiones viendo
+              todas las fotos. Tarda unos segundos.
             </p>
             <div className="flex flex-col gap-2" aria-hidden>
               <span className="skeleton h-11 w-full" />
@@ -690,8 +738,20 @@ function DraftReview({
           >
             {draft.aiModel && (
               <p className="flex items-center gap-2 bg-surface px-3 py-2 text-xs text-muted">
-                <Sparkles className="size-3.5 text-accent" /> Ficha llenada por la IA. Revisa y corrige lo que haga falta.
+                <Sparkles className="size-3.5 text-accent" /> Ficha llenada por la IA
+                {seenCount > 1 ? ` con ${seenCount} fotos` : ""}. Revisa y corrige lo que haga falta.
               </p>
+            )}
+            {unseenPhotos > 0 && !saving && (
+              <div className="flex flex-col gap-2 border border-brass/70 bg-cream/40 p-3 text-sm sm:flex-row sm:items-center">
+                <p className="flex-1">
+                  {unseenPhotos === 1 ? "Agregaste una foto" : `Agregaste ${unseenPhotos} fotos`} después del análisis. La IA puede
+                  revisar la ficha con todas (por si hay un estampado atrás); se quedan la talla, la marca, el precio y el estado.
+                </p>
+                <Button size="sm" variant="accent" onClick={onRetry} disabled={preparingCount > 0}>
+                  <Sparkles className="size-3.5" /> Volver a analizar
+                </Button>
+              </div>
             )}
             <fieldset disabled={saving} className="contents">
               <GarmentForm values={draft.values} onChange={onEdit} errors={draft.errors} />

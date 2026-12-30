@@ -2,8 +2,9 @@ import "server-only";
 import { describeColors } from "@/lib/cabina/analysis";
 import type { GarmentCheck } from "@/lib/cabina/garment-rules";
 import { analyzeColors } from "@/lib/cabina/outfit-rules";
-import { GARMENT_CATEGORY_LABELS, GARMENT_CONDITION_INFO } from "@/lib/schemas/enums";
+import { FIT_PREFERENCE_LABELS, GARMENT_CATEGORY_LABELS, GARMENT_CONDITION_INFO, STYLE_LABELS, UNDERTONE_INFO } from "@/lib/schemas/enums";
 import { formatCondition } from "@/lib/schemas/condition";
+import { GARMENT_FIT_LABELS } from "@/lib/schemas/garment";
 import { FASHION_RULES } from "./fashion-rules";
 import { formatCatalogLine, type CatalogEntry } from "./outfits";
 
@@ -15,8 +16,8 @@ Recibes su perfil, su clóset (un catálogo con ids cortos como p7), la prenda a
 ${FASHION_RULES}
 
 Cómo calificar la prenda (de 0 a 10, con un decimal):
-- Parte de la calificación de las reglas: qué tanto combina con el resto de su clóset según esas reglas (formalidades vecinas, colores que armonizan, estampados que no compiten, temporada en común), su color frente a sus gustos, su estampado, su temporada y su estado (nueva, usada o vieja y, si la tiene, su calificación del 1 al 10; lo marca la persona).
-- Ajústala con lo que las reglas no ven: si el corte, el color y el estilo le favorecen a su cuerpo, a su tono de piel y subtono y a sus estilos, y la calidad que se intuye del material.
+- Parte de la calificación de las reglas. Sale en dos mitades de 5 puntos: qué tan VERSÁTIL es (con cuántas prendas de su clóset arma un outfit según las reglas, si sirve todo el año y qué tan fácil se combinan su color y su estampado) y qué tan bien LE QUEDA (sus colores favoritos y, si va cerca de la cara, su subtono; el corte frente a cómo le gusta que le quede; sus estilos, y su estado: nueva, usada o vieja y, si la tiene, su calificación del 1 al 10, que marca la persona). Un básico versátil y una prenda con personalidad que le favorece pueden calificar igual de alto.
+- Ajústala con lo que las reglas no ven: si el corte y el color le favorecen a su cuerpo y a su tono de piel, y la calidad que se intuye del material.
 - Tu calificación tiene que quedar dentro del rango permitido que trae la evaluación.
 - Si está vieja o desgastada, tómalo en cuenta para las ocasiones y los consejos.
 
@@ -56,20 +57,45 @@ export function formatGarmentReviewRequest(
   const colors = describeColors(analyzeColors([target]));
   const condition = check.condition ? GARMENT_CONDITION_INFO[check.condition] : null;
   const conditionText = formatCondition(target.item)?.toLowerCase() ?? "sin registrar";
+  const part = (key: keyof GarmentCheck["parts"]) => {
+    const value = check.parts[key];
+    return value == null ? "no aplica" : `${decimal(value)} de ${decimal(check.maxPoints[key])}`;
+  };
+  const tone = check.undertone ? UNDERTONE_INFO[check.undertone].label.toLowerCase() : null;
+  const colorNotes = [
+    check.favorite ? "es de sus colores favoritos" : null,
+    check.flattering === true ? `cerca de la cara favorece su subtono ${tone}` : null,
+    check.flattering === false ? `no es de los colores que mejor le van a su subtono ${tone}` : null,
+    check.avoided ? `tiene un color que evita (resta ${decimal(check.adjustments.avoided)} aparte)` : null,
+  ].filter(Boolean);
+  const fitText =
+    check.fitMatch == null
+      ? "sin dato del corte o de cómo le gusta"
+      : `es ${GARMENT_FIT_LABELS[check.garmentFit!].toLowerCase()} y le gusta ${FIT_PREFERENCE_LABELS[check.fitPreference!].toLowerCase()}`;
+  const styleText =
+    check.styleMatch == null
+      ? "sin estilos en la ficha o en su perfil"
+      : check.styleMatch
+        ? `comparte ${check.sharedStyles.map((style) => STYLE_LABELS[style].toLowerCase()).join(", ")}`
+        : "no es de sus estilos";
   return [
     "PRENDA A ANALIZAR",
     formatCatalogLine(target),
     `- Estado: ${conditionText}${condition ? ` (${condition.hint.toLowerCase()})` : ""}${target.item.conditionScore != null ? "; la calificación del 1 al 10 la puso la persona y manda sobre el estado general" : ""}`,
     "",
     "EVALUACIÓN DE LAS REGLAS (calculada en código)",
-    `- Calificación de las reglas: ${decimal(rules.grade)} de 10`,
-    `- Combina según las reglas con (${decimal(check.parts.combos)} de 4):`,
-    ...partnerLines,
+    `- Calificación de las reglas: ${decimal(rules.grade)} de 10 (versátil ${decimal(check.versatility)} de 5 + le queda ${decimal(check.flatters)} de 5${check.adjustments.avoided + check.adjustments.wornOut > 0 ? `, menos ${decimal(check.adjustments.avoided + check.adjustments.wornOut)} de ajustes` : ""})`,
+    "- Versátil:",
+    `  - Combina según las reglas con (${part("combos")}):`,
+    ...partnerLines.map((line) => `  ${line}`),
+    `  - Temporada: ${check.allYear ? "todo el año" : "de una sola temporada"} (${part("season")})`,
+    `  - Fácil de combinar: ${colors} Estampado ${check.quietPattern ? "que no compite (liso, mezclilla o texturizado)" : "protagonista: va mejor con prendas lisas"} (${part("easy")})`,
+    "- Le queda:",
+    `  - Sus colores: ${colorNotes.length ? colorNotes.join("; ") : check.parts.colors == null ? "sin colores favoritos ni subtono en su perfil" : "no es de sus colores favoritos"} (${part("colors")})`,
+    `  - Corte: ${fitText} (${part("fit")})`,
+    `  - Estilo: ${styleText} (${part("style")})`,
+    `  - Estado: ${check.conditionScore != null ? `${check.conditionScore} de 10` : "sin registrar"}${check.wornOut ? `; gastada, resta ${decimal(check.adjustments.wornOut)} aparte` : ""} (${part("condition")})`,
     ...(laundry.length ? [`- En la lavandería (no las uses en los outfits que propongas): ${aliases(laundry)}`] : []),
-    `- Color: ${colors}${check.favorite ? " Es de sus colores favoritos." : ""}${check.avoided ? " Tiene un color que evita." : ""} (${decimal(check.parts.color)} de 2.5)`,
-    `- Estampado: ${check.quietPattern ? "no compite (liso, mezclilla o texturizado)" : "protagonista: va mejor con prendas lisas"} (${decimal(check.parts.pattern)} de 1)`,
-    `- Temporada: ${check.allYear ? "todo el año" : "de una sola temporada"} (${decimal(check.parts.season)} de 1)`,
-    `- Estado: ${check.conditionScore != null ? `${check.conditionScore} de 10` : "sin registrar"} (${decimal(check.parts.condition)} de 1.5)`,
     `- Rango permitido para tu calificación: de ${decimal(rules.range.min)} a ${decimal(rules.range.max)}`,
     `- Hoy es ${today}`,
     "",

@@ -14,7 +14,7 @@ import {
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { getDb } from "@/lib/firebase/client";
-import type { Formality, Season } from "@/lib/schemas/enums";
+import type { Formality, Occasion, Season } from "@/lib/schemas/enums";
 import {
   outfitGarmentIds,
   parseSavedOutfit,
@@ -42,6 +42,8 @@ export async function saveOutfit(
     cabina?: CabinaDetails;
     formality?: Formality | null;
     season?: Season | null;
+    /** Para qué ocasión es (La Cabina la trae en `cabina`). */
+    occasion?: Occasion | null;
     /** Análisis del estilista hecho antes de guardar (en la charola o en La Cabina). */
     analysis?: OutfitReview | null;
     wornToday?: string;
@@ -56,6 +58,7 @@ export async function saveOutfit(
     source: input.cabina ? "cabina" : "manual",
     formality: input.formality ?? null,
     season: input.season ?? null,
+    occasion: input.occasion ?? null,
     analysis: input.analysis ? storedReview(input.analysis) : null,
     ...(input.cabina ?? {}),
     favorite: false,
@@ -96,7 +99,7 @@ export async function deleteOutfit(uid: string, id: string): Promise<void> {
 export async function updateOutfit(
   uid: string,
   id: string,
-  patch: { title: string; items: OutfitItems; formality: Formality | null; season: Season | null },
+  patch: { title: string; items: OutfitItems; formality: Formality | null; season: Season | null; occasion: Occasion | null },
   options: { itemsChanged: boolean },
 ): Promise<void> {
   await updateDoc(doc(outfitsCol(uid), id), {

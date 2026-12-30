@@ -3,6 +3,7 @@ import type { AiCatalogItem } from "./api";
 import { textList, timestampToDate } from "./common";
 import { OCCASIONS, type Occasion } from "./enums";
 import { outfitItemsSchema, type OutfitItems } from "./outfit";
+import { RULES_VERSION } from "./rules-version";
 
 /**
  * Lo que Claude devuelve al analizar UNA prenda (salida estructurada). Sin límites numéricos en el esquema:
@@ -39,6 +40,8 @@ export type GarmentReviewData = Omit<AiGarmentReview, "combos"> & {
   rulesGrade: number;
   /** Huella de los datos de la prenda que se analizaron: si la editas, el análisis queda viejo. */
   fingerprint: string;
+  /** Con qué versión de las reglas se calificó (ver `RULES_VERSION`). */
+  rulesVersion: number;
   model: string;
   estimatedUSD: number | null;
 };
@@ -81,6 +84,8 @@ export const storedGarmentReviewSchema = z.object({
   tips: textList,
   rulesGrade: z.number().catch(0),
   fingerprint: z.string(),
+  // Los análisis de antes de que existiera la versión son de las primeras reglas.
+  rulesVersion: z.number().int().catch(1),
   model: z.string().catch(""),
   estimatedUSD: z.number().nullable().catch(null),
   analyzedAt: timestampToDate,
@@ -124,7 +129,20 @@ export function garmentFingerprint(item: AiCatalogItem): string {
   );
 }
 
-/** ¿El análisis sigue correspondiendo a la prenda como está ahora? */
-export function garmentReviewMatches(review: Pick<GarmentReview, "fingerprint">, item: AiCatalogItem): boolean {
-  return review.fingerprint === garmentFingerprint(item);
+/** Por qué un análisis de prenda ya no corresponde: cambió la prenda (su ficha o su estado) o las reglas. */
+export type GarmentReviewMismatch = "prenda" | "reglas";
+
+/** null si el análisis corresponde a la prenda como está ahora y a las reglas de ahora. */
+export function garmentReviewMismatch(
+  review: Pick<GarmentReview, "fingerprint" | "rulesVersion">,
+  item: AiCatalogItem,
+): GarmentReviewMismatch | null {
+  if (review.fingerprint !== garmentFingerprint(item)) return "prenda";
+  if (review.rulesVersion !== RULES_VERSION) return "reglas";
+  return null;
+}
+
+/** ¿El análisis sigue correspondiendo a la prenda como está ahora (y a las reglas de ahora)? */
+export function garmentReviewMatches(review: Pick<GarmentReview, "fingerprint" | "rulesVersion">, item: AiCatalogItem): boolean {
+  return garmentReviewMismatch(review, item) == null;
 }

@@ -93,5 +93,5 @@ export async function suggestOutfits(input: OutfitsRequest): Promise<OutfitsResp
       result.note ?? "La cabina no pudo armar un outfit completo con tu clóset. Intenta con otra formalidad.",
     );
   }
-  return { ...result, model: usage.model, estimatedUSD: usage.estimatedUSD };
+  return { ...result, requireShoes: rules.requireShoes, model: usage.model, estimatedUSD: usage.estimatedUSD };
 }

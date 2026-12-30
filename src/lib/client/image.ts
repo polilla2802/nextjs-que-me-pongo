@@ -56,6 +56,31 @@ export function prepareGarmentImage(file: File): Promise<PreparedImage> {
   return prepareImage(file, { maxSide: MAIN_MAX_SIDE, maxSizeMB: 0.9 });
 }
 
+/**
+ * Las fotos que no son la principal van más chicas a la IA que llena la ficha: alcanzan para ver un estampado o un
+ * detalle, cuestan menos y caben todas en una petición (ver `MAX_ANALYSIS_TOTAL_BASE64`).
+ */
+export const AI_EXTRA_MAX_SIDE = 768;
+const AI_EXTRA_MAX_MB = 0.25;
+
+/** Una foto ya preparada, reducida para la IA (base64 sin prefijo). Si no se puede reducir, va la original. */
+export async function aiExtraPhotoBase64(image: PreparedImage): Promise<string> {
+  if (Math.max(image.width, image.height) <= AI_EXTRA_MAX_SIDE && image.main.size <= AI_EXTRA_MAX_MB * 1024 * 1024) return image.base64;
+  try {
+    const { default: imageCompression } = await import("browser-image-compression");
+    const small = await imageCompression(new File([image.main], "ai.jpg", { type: "image/jpeg" }), {
+      maxWidthOrHeight: AI_EXTRA_MAX_SIDE,
+      maxSizeMB: AI_EXTRA_MAX_MB,
+      initialQuality: 0.8,
+      fileType: "image/jpeg",
+      useWebWorker: true,
+    });
+    return await blobToBase64(small);
+  } catch {
+    return image.base64;
+  }
+}
+
 export function prepareBodyPhoto(file: File): Promise<PreparedImage> {
   return prepareImage(file, { maxSide: BODY_MAX_SIDE, maxSizeMB: 1.5 });
 }

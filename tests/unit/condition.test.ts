@@ -46,14 +46,16 @@ describe("calificación del estado (1 a 10)", () => {
     expect(formatCatalogLine({ alias: "p1", item: toAiCatalogItem(shirt), category: shirt.category })).toContain("estado usada · 6/10 (con detalles)");
   });
 
-  it("calificación de la prenda: mismos puntos de antes por estado general, y la manual los afina", () => {
+  it("calificación de la prenda: el estado pesa en \"te queda\" y la calificación manual lo afina", () => {
     const closet = [makeGarment({ type: "jeans" })];
+    // Sin colores, corte ni estilos en el perfil, el estado se queda con los 5 puntos de "te queda".
     const points = (garment: Garment) => scoreGarment(entryOf(garment), [...closet, garment].map(entryOf), noColors).parts.condition;
-    expect(points(makeGarment({ condition: "nueva" }))).toBe(1.5);
-    expect(points(makeGarment({ condition: "usada" }))).toBe(1.2);
-    expect(points(makeGarment({ condition: "vieja" }))).toBe(0.4);
-    expect(points(makeGarment({ condition: "nueva", conditionScore: 3 }))).toBe(0.25);
-    expect(points(makeGarment())).toBe(1);
+    expect(points(makeGarment({ condition: "nueva" }))).toBeCloseTo(5);
+    expect(points(makeGarment({ condition: "usada" }))).toBeCloseTo(4.25);
+    expect(points(makeGarment({ condition: "vieja" }))).toBeCloseTo(1.25);
+    expect(points(makeGarment({ condition: "nueva", conditionScore: 3 }))).toBeCloseTo(0.75);
+    // Sin estado marcado cuenta como buen estado promedio.
+    expect(points(makeGarment())).toBeCloseTo(3.5);
   });
 
   it("outfit: una prenda gastada o con detalles resta aparte en algo arreglado, no en el día a día", () => {

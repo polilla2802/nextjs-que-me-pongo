@@ -5,6 +5,7 @@ import { ChoiceChips } from "@/components/ui/choice-chips";
 import { cn } from "@/components/ui/cn";
 import { ColorSwatches } from "@/components/ui/color-swatches";
 import { Field, INPUT, NumberField, SelectField, TextField } from "@/components/ui/field";
+import { bannedForOccasion } from "@/lib/cabina/outfit-rules";
 import { CONDITION_DEFAULT_SCORE, CONDITION_SCORES, describeConditionScore } from "@/lib/schemas/condition";
 import {
   COLOR_FAMILIES,
@@ -63,6 +64,17 @@ type Props = {
 /** Ficha editable de una prenda (alta y edición). */
 export function GarmentForm({ values, onChange, errors }: Props) {
   const colorsFull = values.colorFamilies.length >= MAX_COLOR_FAMILIES;
+  const type = values.type;
+  // Las ocasiones a las que su tipo nunca va (unos pants al trabajo) no se ofrecen: La Cabina no la usaría ahí.
+  const bannedOccasions = type ? OCCASIONS.filter((occasion) => bannedForOccasion({ type }, occasion)) : [];
+  const occasionHint = [
+    "La IA las sugiere al ver las fotos. Cuentan al calificar un outfit para cada ocasión.",
+    type && bannedOccasions.length
+      ? `${GARMENT_TYPE_NAMES[type]}: no va para ${bannedOccasions.map((occasion) => OCCASION_LABELS[occasion].toLowerCase()).join(", ")}.`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div className="flex flex-col gap-6">
@@ -83,7 +95,11 @@ export function GarmentForm({ values, onChange, errors }: Props) {
               aria-describedby={describedBy}
               aria-invalid={invalid}
               value={values.type ?? ""}
-              onChange={(event) => onChange({ type: (event.target.value || undefined) as GarmentType | undefined })}
+              onChange={(event) => {
+                const next = (event.target.value || undefined) as GarmentType | undefined;
+                // Al cambiar el tipo se quitan las ocasiones a las que el nuevo tipo no puede ir.
+                onChange({ type: next, occasions: next ? values.occasions.filter((occasion) => !bannedForOccasion({ type: next }, occasion)) : values.occasions });
+              }}
               className={INPUT}
             >
               <option value="">Elige…</option>
@@ -126,6 +142,19 @@ export function GarmentForm({ values, onChange, errors }: Props) {
         value={values.formality}
         onChange={(formality) => onChange({ formality })}
         error={errors.formality}
+      />
+
+      <ChoiceChips
+        multiple
+        optional
+        legend="Ocasiones"
+        hint={occasionHint}
+        options={options(
+          OCCASIONS.filter((occasion) => !bannedOccasions.includes(occasion)),
+          OCCASION_LABELS,
+        )}
+        value={values.occasions}
+        onChange={(occasions) => onChange({ occasions })}
       />
 
       <ChoiceChips
@@ -234,15 +263,6 @@ export function GarmentForm({ values, onChange, errors }: Props) {
           placeholder="Algodón, mezclilla…"
         />
       </div>
-
-      <ChoiceChips
-        multiple
-        optional
-        legend="Ocasiones"
-        options={options(OCCASIONS, OCCASION_LABELS)}
-        value={values.occasions}
-        onChange={(occasions) => onChange({ occasions })}
-      />
 
       <ChoiceChips
         multiple

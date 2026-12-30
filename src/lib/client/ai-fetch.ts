@@ -1,19 +1,21 @@
 import type { DeclutterRequest, DeclutterResponse } from "@/lib/schemas/declutter";
 import { getFirebaseAuth } from "@/lib/firebase/client";
-import type {
-  ApiErrorBody,
-  ApiErrorCode,
-  GarmentAnalysisResponse,
-  GarmentReviewRequest,
-  GarmentReviewResponse,
-  OutfitReviewRequest,
-  OutfitReviewResponse,
-  OutfitsRequest,
-  OutfitsResponse,
+import {
+  MAX_ANALYSIS_IMAGES,
+  MAX_ANALYSIS_TOTAL_BASE64,
+  type ApiErrorBody,
+  type ApiErrorCode,
+  type GarmentAnalysisResponse,
+  type GarmentReviewRequest,
+  type GarmentReviewResponse,
+  type OutfitReviewRequest,
+  type OutfitReviewResponse,
+  type OutfitsRequest,
+  type OutfitsResponse,
 } from "@/lib/schemas/api";
 import type { ShoppingRequest, ShoppingResponse } from "@/lib/schemas/shopping";
 import type { TryOnStartResponse, TryOnStatusRequest, TryOnStatusResponse, TryOnStepRequest } from "@/lib/schemas/tryon";
-import type { PreparedImage } from "./image";
+import { aiExtraPhotoBase64, type PreparedImage } from "./image";
 
 export class AiRequestError extends Error {
   constructor(
@@ -74,12 +76,30 @@ export async function postAi<T>(path: string, body: unknown, { signal }: { signa
   throw new AiRequestError("INTERNAL", "El servidor respondió con un error. Intenta de nuevo.", response.status);
 }
 
-export function analyzeGarmentPhoto(image: PreparedImage, signal?: AbortSignal): Promise<GarmentAnalysisResponse> {
-  return postAi<GarmentAnalysisResponse>(
+/**
+ * La IA llena la ficha viendo todas las fotos de la prenda: la principal tal cual y las demás reducidas. Si juntas
+ * pesan más de lo que cabe en una petición, se quitan las últimas (la principal siempre va).
+ */
+export async function analyzeGarmentPhotos(
+  images: ReadonlyArray<PreparedImage>,
+  signal?: AbortSignal,
+): Promise<GarmentAnalysisResponse & { /** Cuántas fotos (de las primeras) vio la IA. */ analyzed: number }> {
+  const [main, ...extra] = images.slice(0, MAX_ANALYSIS_IMAGES);
+  if (!main) throw new AiRequestError("BAD_REQUEST", "Falta la foto de la prenda.", 400);
+  const encoded = [main.base64, ...(await Promise.all(extra.map(aiExtraPhotoBase64)))];
+  const sent: string[] = [];
+  let total = 0;
+  for (const base64 of encoded) {
+    if (sent.length && total + base64.length > MAX_ANALYSIS_TOTAL_BASE64) break;
+    sent.push(base64);
+    total += base64.length;
+  }
+  const response = await postAi<GarmentAnalysisResponse>(
     "/api/ai/garment-analysis",
-    { imageBase64: image.base64, mediaType: "image/jpeg" },
+    { images: sent.map((base64) => ({ base64, mediaType: "image/jpeg" })) },
     { signal },
   );
+  return { ...response, analyzed: sent.length };
 }
 
 /** Inicia una prenda del probador en FASHN (sobre la foto o sobre el resultado anterior). */

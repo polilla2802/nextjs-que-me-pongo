@@ -20,7 +20,14 @@ import { pluralize } from "@/lib/format";
 import type { OutfitsResponse } from "@/lib/schemas/api";
 import { FORMALITY_LABELS, OCCASION_LABELS, SEASON_LABELS, type Formality, type Occasion, type Season } from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
-import { MAX_ACCESSORIES, outfitGarmentIds, outfitSignature, type OutfitReview, type SuggestedOutfit } from "@/lib/schemas/outfit";
+import {
+  MAX_ACCESSORIES,
+  outfitGarmentIds,
+  outfitSignature,
+  reviewMatches,
+  type OutfitReview,
+  type SuggestedOutfit,
+} from "@/lib/schemas/outfit";
 import { bodyPhotoFor, getBodyPhotos } from "@/lib/schemas/profile";
 import { useOutfitTray } from "@/lib/store/outfit-tray";
 import { useTryOn } from "@/lib/store/try-on";
@@ -154,6 +161,13 @@ export function CabinaView() {
     };
   }
 
+  /** El análisis del estilista de esta opción, solo si es para lo que se pidió (formalidad, temporada y ocasión). */
+  function reviewFor(outfit: SuggestedOutfit): OutfitReview | null {
+    const review = reviews[outfitSignature(outfit.items)];
+    const request = result?.request;
+    return review && request && reviewMatches(review, outfit.items, request.formality, request.season, request.occasion) ? review : null;
+  }
+
   async function runAction(outfit: SuggestedOutfit, action: () => Promise<void>) {
     const signature = outfitSignature(outfit.items);
     setBusy(signature);
@@ -175,7 +189,7 @@ export function CabinaView() {
         title: outfit.title,
         items: outfit.items,
         cabina: cabinaDetails(outfit),
-        analysis: reviews[signature] ?? null,
+        analysis: reviewFor(outfit),
       });
       setSaved((map) => ({ ...map, [signature]: id }));
     });
@@ -204,7 +218,7 @@ export function CabinaView() {
           title: outfit.title,
           items: outfit.items,
           cabina: cabinaDetails(outfit),
-          analysis: reviews[signature] ?? null,
+          analysis: reviewFor(outfit),
           wornToday: today,
         });
         setSaved((map) => ({ ...map, [signature]: id }));

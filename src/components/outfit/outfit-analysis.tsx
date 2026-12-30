@@ -13,9 +13,19 @@ import { useGarments } from "@/lib/data/garments-context";
 import { useProfile } from "@/lib/data/profile-context";
 import { formatShortDate, localDateKey } from "@/lib/dates";
 import { formatApproxMXN } from "@/lib/format";
-import { FORMALITIES, FORMALITY_LABELS, SEASON_LABELS, SEASONS, type Formality, type Occasion, type Season } from "@/lib/schemas/enums";
+import {
+  FORMALITIES,
+  FORMALITY_LABELS,
+  OCCASION_LABELS,
+  OCCASIONS,
+  SEASON_LABELS,
+  SEASONS,
+  type Formality,
+  type Occasion,
+  type Season,
+} from "@/lib/schemas/enums";
 import type { Garment } from "@/lib/schemas/garment";
-import { outfitSignature, pruneOutfit, reviewMatches, type OutfitItems, type OutfitReview } from "@/lib/schemas/outfit";
+import { pruneOutfit, reviewMismatch, type OutfitItems, type OutfitReview } from "@/lib/schemas/outfit";
 import { ReviewDetails, ReviewScreen } from "./review-panel";
 import { RulesBreakdown, useRulesCheck } from "./rules-check";
 
@@ -28,9 +38,12 @@ type Props = {
   formality: Formality | null;
   season: Season | null;
   occasion?: Occasion | null;
+  /** Solo en La Cabina: si había calzado que va, un outfit sin calzado rompe una regla dura. */
+  requireShoes?: boolean;
   /** Si se pasan, se puede elegir para qué se analiza (charola). */
   onFormalityChange?: (formality: Formality) => void;
   onSeasonChange?: (season: Season | null) => void;
+  onOccasionChange?: (occasion: Occasion | null) => void;
   /** Un análisis ya hecho (guardado con el outfit, o de antes de guardarlo). */
   review?: OutfitReview | null;
   /** Al terminar un análisis nuevo (para guardarlo con el outfit). */
@@ -57,8 +70,10 @@ export function OutfitAnalysis({
   formality,
   season,
   occasion = null,
+  requireShoes = false,
   onFormalityChange,
   onSeasonChange,
+  onOccasionChange,
   review = null,
   onReview,
   actionLabel = "Analizar mi outfit",
@@ -70,15 +85,15 @@ export function OutfitAnalysis({
   const byId = garmentsState.status === "ready" ? garmentsState.byId : NO_GARMENTS_BY_ID;
   // Las prendas borradas no se mandan ni cuentan para saber si el análisis sigue vigente.
   const analyzable = useMemo(() => pruneOutfit(items, (id) => byId.has(id)), [items, byId]);
-  const { target, check } = useRulesCheck(analyzable, byId, formality, season, today, occasion);
+  const { target, check } = useRulesCheck(analyzable, byId, formality, season, today, occasion, requireShoes);
   const [run, setRun] = useState<Run>({ status: "idle" });
   const loading = run.status === "loading";
 
   // El análisis de esta sesión o el guardado: el que corresponda a lo que se ve ahora; si ninguno, el más reciente.
   const candidates = [run.status === "done" ? run.review : null, review].filter((item): item is OutfitReview => item != null);
-  const current = candidates.find((item) => reviewMatches(item, analyzable, target, season)) ?? null;
+  const current = candidates.find((item) => reviewMismatch(item, analyzable, target, season, occasion) == null) ?? null;
   const shown = current ?? candidates[0] ?? null;
-  const staleReason = shown && !current ? (shown.signature !== outfitSignature(analyzable) ? "prendas" : "ocasion") : null;
+  const staleReason = shown && !current ? reviewMismatch(shown, analyzable, target, season, occasion) : null;
 
   async function analyze() {
     if (!check || loading) return;
@@ -90,6 +105,7 @@ export function OutfitAnalysis({
         formality: target,
         season,
         occasion,
+        ...(requireShoes ? { requireShoes } : {}),
         today,
         profile: toAiProfile(profile, new Date()),
         catalog: toReviewCatalog(garments, analyzable),
@@ -102,7 +118,7 @@ export function OutfitAnalysis({
     }
   }
 
-  const pickers = (onFormalityChange || onSeasonChange) && (
+  const pickers = (onFormalityChange || onSeasonChange || onOccasionChange) && (
     <div className="flex flex-col gap-2">
       {onFormalityChange && (
         <div role="radiogroup" aria-label="Analizarlo para" className="flex flex-wrap items-center gap-1.5">
@@ -140,8 +156,28 @@ export function OutfitAnalysis({
           ))}
         </div>
       )}
+      {onOccasionChange && (
+        <div role="radiogroup" aria-label="Ocasión" className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-xs font-semibold">Ocasión:</span>
+          {[null, ...OCCASIONS].map((value) => (
+            <button
+              key={value ?? "ninguna"}
+              type="button"
+              role="radio"
+              aria-checked={occasion === value}
+              disabled={loading}
+              onClick={() => onOccasionChange(value)}
+              className={chipClasses(occasion === value)}
+            >
+              {value ? OCCASION_LABELS[value] : "Cualquiera"}
+            </button>
+          ))}
+        </div>
+      )}
       {!formality && onFormalityChange && (
-        <p className="text-xs text-muted">Por sus prendas va como {FORMALITY_LABELS[target].toLowerCase()}; cámbialo si es para otra ocasión.</p>
+        <p className="text-xs text-muted">
+          Por sus prendas va como {FORMALITY_LABELS[target].toLowerCase()}; cámbialo si lo quieres para algo más formal o más casual.
+        </p>
       )}
     </div>
   );
@@ -199,7 +235,9 @@ export function OutfitAnalysis({
             <p className="flex-1">
               {staleReason === "prendas"
                 ? "Este análisis es de una versión anterior del outfit: cambiaron sus prendas."
-                : "Este análisis es para otra formalidad o temporada."}
+                : staleReason === "reglas"
+                  ? "Cambiamos las reglas con que se califica: este análisis es de antes. Vuelve a analizarlo para ver su calificación nueva."
+                  : "Este análisis es para otra formalidad, temporada u ocasión."}
             </p>
             <Button size="sm" variant="accent" onClick={() => void analyze()} disabled={loading || !check}>
               {loading ? "Analizando…" : "Volver a analizar"}

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { currentReview, outfitGrade, reviewGradeRange } from "@/lib/cabina/analysis";
 import { toReviewCatalog } from "@/lib/cabina/catalog";
-import { scoreOutfit } from "@/lib/cabina/outfit-rules";
+import { HARD_RULES, scoreOutfit } from "@/lib/cabina/outfit-rules";
 import type { AiCatalogItem, OutfitReviewRequest } from "@/lib/schemas/api";
-import { parseSavedOutfit, reviewMatches, type AiOutfitReview, type OutfitItems } from "@/lib/schemas/outfit";
+import { parseSavedOutfit, reviewMatches, reviewMismatch, type AiOutfitReview, type OutfitItems } from "@/lib/schemas/outfit";
+import { RULES_VERSION } from "@/lib/schemas/rules-version";
 import { normalizeReview, reviewOutfit } from "@/lib/server/outfit-review";
 import { buildCatalogEntries } from "@/lib/server/outfits";
 import { formatReviewRequest } from "@/lib/server/prompts/outfit-review";
@@ -102,16 +103,29 @@ describe("respuesta del estilista", () => {
     expect(review.features).toHaveLength(5);
     expect(review.occasions).toEqual(["diario", "viaje"]);
     expect(review.improvements).toHaveLength(3);
-    expect(review).toMatchObject({ rulesOk: true, formality: "casual", season: null, model: "claude-sonnet-5-5", estimatedUSD: 0.02 });
-    expect(reviewMatches(review, items, "casual", null)).toBe(true);
-    expect(reviewMatches(review, items, "semi_casual", null)).toBe(false);
+    expect(review).toMatchObject({
+      rulesOk: true,
+      formality: "casual",
+      season: null,
+      occasion: "diario",
+      rulesVersion: RULES_VERSION,
+      model: "claude-sonnet-5-5",
+      estimatedUSD: 0.02,
+    });
+    expect(reviewMatches(review, items, "casual", null, "diario")).toBe(true);
+    expect(reviewMatches(review, items, "semi_casual", null, "diario")).toBe(false);
+    // Para otra ocasión (o sin ocasión) ya no corresponde: la ocasión cambia la calificación.
+    expect(reviewMismatch(review, items, "casual", null, "cita")).toBe("peticion");
+    expect(reviewMismatch(review, items, "casual", null, null)).toBe("peticion");
+    expect(reviewMismatch({ ...review, rulesVersion: RULES_VERSION - 1 }, items, "casual", null, "diario")).toBe("reglas");
+    expect(reviewMismatch(review, { ...items, footwear: undefined }, "casual", null, "diario")).toBe("prendas");
   });
 
   it("un outfit que rompe una regla dura no pasa de 5.9 aunque Claude diga más", () => {
     const items: OutfitItems = { top: "c-plaid", bottom: "d-floral", footwear: "e-shoes", accessories: [] };
     const review = normalizeReview({ ...raw, grade: 8 }, context(items));
     expect(review.rulesOk).toBe(false);
-    expect(review.broken).toContain("más de un estampado protagonista");
+    expect(review.broken).toContain(HARD_RULES.prints);
     expect(review.grade).toBe(5.9);
   });
 
@@ -120,7 +134,8 @@ describe("respuesta del estilista", () => {
     const { check, byId } = context(items);
     const text = formatReviewRequest(request, items, byId, check, { grade: outfitGrade(check), range: reviewGradeRange(outfitGrade(check), false) });
     expect(text).toContain("- Arriba: p3 (Camisa de cuadros)");
-    expect(text).toContain("rompe más de un estampado protagonista");
+    expect(text).toContain(`rompe ${HARD_RULES.prints}`);
+    expect(text).toContain("- Formalidad: Todas sus prendas son del mismo nivel (casual): van parejas. Va justo con casual.");
     expect(text).toContain("Estampados protagonistas: Camisa de cuadros, Shorts florales");
     expect(text).toMatch(/Rango permitido para tu calificación: de [\d.]+ a 5\.9/);
   });
@@ -164,15 +179,22 @@ describe("análisis guardado con el outfit", () => {
     expect(parseSavedOutfit("o1", { title: "X", items: { accessories: [] }, analysis: { ...stored, signature: undefined } })?.analysis).toBeNull();
   });
 
-  it("solo se muestra como vigente si corresponde a las prendas y la formalidad actuales", () => {
+  it("solo se muestra como vigente si corresponde a las prendas, la formalidad, la ocasión y las reglas actuales", () => {
     const top = makeGarment({ type: "playera" });
     const bottom = makeGarment({ type: "jeans" });
     const byId = new Map([top, bottom].map((garment) => [garment.id, garment]));
     const items = { top: top.id, bottom: bottom.id, accessories: [] };
-    const analysis = parseSavedOutfit("o1", { title: "X", items, analysis: { ...stored, signature: [top.id, bottom.id].sort().join(",") } })!.analysis;
-    expect(currentReview({ analysis, items, formality: null, season: null }, byId)).not.toBeNull();
-    expect(currentReview({ analysis, items, formality: "formal", season: null }, byId)).toBeNull();
-    expect(currentReview({ analysis, items: { top: top.id, accessories: [] }, formality: null, season: null }, byId)).toBeNull();
+    const signature = [top.id, bottom.id].sort().join(",");
+    const analysis = parseSavedOutfit("o1", { title: "X", items, analysis: { ...stored, signature, rulesVersion: RULES_VERSION } })!.analysis;
+    expect(currentReview({ analysis, items, formality: null, season: null, occasion: null }, byId)).not.toBeNull();
+    expect(currentReview({ analysis, items, formality: "formal", season: null, occasion: null }, byId)).toBeNull();
+    expect(currentReview({ analysis, items, formality: null, season: null, occasion: "cita" }, byId)).toBeNull();
+    expect(currentReview({ analysis, items: { top: top.id, accessories: [] }, formality: null, season: null, occasion: null }, byId)).toBeNull();
+    // Los análisis guardados antes de que existiera la versión de las reglas son de las primeras: quedan como de antes.
+    const old = parseSavedOutfit("o1", { title: "X", items, analysis: { ...stored, signature } })!.analysis;
+    expect(old?.rulesVersion).toBe(1);
+    expect(old?.occasion).toBeNull();
+    expect(currentReview({ analysis: old, items, formality: null, season: null, occasion: null }, byId)).toBeNull();
   });
 });
 
